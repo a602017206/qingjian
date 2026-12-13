@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src blob:">
+<title>随贴 • 本机粘贴验证</title>
+<style>
+body{margin:56px auto;max-width:940px;background:#f6f8fc;color:#1a3151;font:16px/1.65 system-ui;padding:0 28px}
+header{display:flex;align-items:center;justify-content:space-between}h1{font-size:26px}h2{font-size:18px}
+article,#target{padding:20px;background:white;border:1px solid #d8dfeb;border-radius:16px}
+#target{outline:none;border:2px dashed #8295b1;margin:12px 0 23px;text-align:center;color:#405e87}
+#target:focus{border-color:#3379cf;background:#eef6ff}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+article{min-width:0}h2{margin:0 0 8px}b{color:#647992;font-weight:500}p{overflow-wrap:anywhere}img,video{width:100%;border-radius:9px}small{color:#637595}
+.pass b{color:#068457;font-weight:bold}strong{color:#3166ab}#info{font-size:13px;color:#637595}
+</style><header><h1>随贴 · 跨应用实测</h1><strong id="total">已通过 0 / 3</strong></header>
+<small>本机离线验证 · 只处理与预先登记的样本一致的数据，不上传、不记录其他剪贴内容。</small>
+<div role="textbox" aria-label="接收粘贴" id="target" contenteditable="true" spellcheck="false" autofocus>点此聚焦，呼出随贴，选择样本后直接粘贴</div>
+<main><article id="text"><h2>文字</h2><b>等候粘贴</b><p></p></article><article id="png"><h2>PNG 图片</h2><b>等候粘贴</b><p></p></article><article id="mp4"><h2>MP4 视频</h2><b>等候粘贴</b><p></p></article></main>
+<p id="info">仅接受由操作系统传入的粘贴事件。文件须通过 SHA-256 校验并可解码。</p>
+<small id="focusState"></small>
+<script>
+const hashes=__SAMPLES__;
+const target=document.querySelector("#target"), info=document.querySelector("#info"),results=new Set();
+const status=()=>document.getElementById("focusState").textContent=
+  document.hasFocus() && document.activeElement===target ? "接收框已聚焦" : "等待窗口聚焦";
+for(const event of ["focus","blur","focusin","focusout","visibilitychange"])window.addEventListener(event,status,true);
+const sha=async buffer=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer)),b=>b.toString(16).padStart(2,"0")).join("");
+target.addEventListener('beforeinput',e=>e.preventDefault());
+target.addEventListener("paste",async e=>{
+ e.preventDefault();
+ if(!e.isTrusted || !e.clipboardData){info.textContent="忽略了非原生事件";return}
+ const data=e.clipboardData;
+ const items=Array.from(data.files);
+ if(!items.length)items.push(new Blob([data.getData("text/plain")],{type:"text/plain"}));
+ for(const f of items){
+  if(f.size>1024*1024){info.textContent="超出测试样本大小";continue}
+  const digest=await sha(await f.arrayBuffer());
+  let key=["text","png","mp4"].find(k=>hashes[k]===digest);
+  let pixels=false;
+  // Chrome 可能重新编码 PNG。只在像素尺寸与完整 RGBA 摘要都相同时通过。
+  if(!key && f.type==="image/png"){
+    const bmp=await createImageBitmap(f);
+    if(bmp.width===480 && bmp.height===270){
+      const ctx=new OffscreenCanvas(480,270).getContext("2d");
+      ctx.drawImage(bmp,0,0);
+      if(await sha(ctx.getImageData(0,0,480,270).data)===hashes.rgba){key="png";pixels=true}
+    }
+    bmp.close();
+  }
+  if(!key){info.textContent="收到粘贴事件，但字节与预设样本不同，未保留内容。";continue}
+  const art=document.getElementById(key),p=art.querySelector('p');
+  let label=f.size+" 字节";
+  if(key==="text"){p.textContent=await f.text()}
+  else{
+    const el=document.createElement(key==="png"?"img":"video");
+    el.src=URL.createObjectURL(f);
+    p.replaceChildren(el);
+    if(key==="png"){await el.decode();label+=" · "+el.naturalWidth+" × "+el.naturalHeight}
+    else{
+     el.controls=true;el.muted=true;el.playsInline=true;
+     await el.play();await new Promise(resolve=>setTimeout(resolve,480));el.pause();
+     if(el.currentTime<=0||!el.videoWidth){info.textContent="视频播放未通过";continue}
+     label+=" · "+el.duration.toFixed(1)+" 秒 · 可播放";
+    }
+  }
+  const m=document.createElement("small");m.textContent=label;p.append(document.createElement('br'),m);
+  art.querySelector('b').textContent=pixels?"已粘贴 · 像素一致":"已粘贴 · 字节一致";art.className='pass';
+  results.add(key);document.querySelector('#total').textContent="已通过 "+results.size+" / 3";
+  info.textContent="最近一次收到真实粘贴事件，SHA-256 校验通过。";
+ }
+});
+target.focus();status()
+</script></html>

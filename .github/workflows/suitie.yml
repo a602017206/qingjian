@@ -1,0 +1,34 @@
+name: 随贴 macOS 测试构建
+on:
+  push:
+    branches: [main]
+    paths: ['suitie/**', '.github/workflows/suitie.yml']
+  pull_request:
+    paths: ['suitie/**', '.github/workflows/suitie.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: 构建并检查随贴通用应用
+        run: |
+          bash suitie/build.sh ../artifacts/suitie
+          cd artifacts/suitie
+          shasum -a 256 -c 随贴.zip.sha256
+          ditto -x -k 随贴.zip "$RUNNER_TEMP/verify"
+          codesign --verify --deep --strict --all-architectures "$RUNNER_TEMP/verify/随贴.app"
+          lipo "$RUNNER_TEMP/verify/随贴.app/Contents/MacOS/Suitie" -verify_arch arm64 x86_64
+      - name: 保存随贴测试包和校验文件
+        uses: actions/upload-artifact@v4
+        with:
+          name: suitie-macos-universal
+          path: |
+            artifacts/suitie/随贴.zip
+            artifacts/suitie/随贴.zip.sha256
+          if-no-files-found: error
