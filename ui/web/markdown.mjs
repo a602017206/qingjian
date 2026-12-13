@@ -53,6 +53,7 @@ export function parseMarkdown(value){
   if(token.type==='hr'){ensureItem();append('divider','',lists.length?{depth:lists.length}:{});continue;}
   if(token.type!=='inline')continue;
   const item=items.at(-1),heading=tokens[i-1]?.type==='heading_open'?tokens[i-1].tag:null;
+  if(!heading&&!item&&!quoteDepth&&token.content==='[TOC]'){append('toc','');continue;}
   if(heading){ensureItem();append(heading,token.content,lists.length?{depth:lists.length}:{});continue;}
   if(item&&!item.emitted){const task=token.content.match(/^\[([ xX])\]\s+([\s\S]*)$/);append(task?'todo':item.type,task?task[2]:token.content,{depth:lists.length-1,...(item.type==='number'?{order:item.order}:{}),...(task?{checked:task[1]!==' ',listType:item.type}:{})});item.emitted=true;}
   else append(quoteDepth?'quote':'paragraph',token.content,lists.length?{depth:lists.length,listContinuation:true}:{});
@@ -66,6 +67,7 @@ function flatMarkdown(blocks){
   else if(block.type==='todo')marker=(block.listType==='number'?`${Number.isInteger(block.order)?block.order:1}. `:'- ')+`[${block.checked?'x':' '}] `;
   else if(block.type==='bullet')marker='- ';else if(block.type==='number')marker=`${Number.isInteger(block.order)?block.order:1}. `;
   else if(block.type==='code'){const info=String(block.language||'').replace(/[\r\n]/g,' '),char=info.includes('`')?'~':'`',runs=body.match(new RegExp(char+'+','g'))||[],fence=char.repeat(runs.reduce((max,run)=>Math.max(max,run.length+1),3));value=fence+info+'\n'+body+'\n'+fence;}
+  else if(block.type==='toc')value='[TOC]';
   else if(block.type==='divider')value='---';
   return value.split('\n').map((line,index)=>quote+indent+(marker?(index?' '.repeat(marker.length):marker):'')+line).join('\n');
  }).join('\n\n');

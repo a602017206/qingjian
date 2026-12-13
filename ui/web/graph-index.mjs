@@ -21,6 +21,11 @@ export function buildGraph(pages){
 export function selectGraph(graph,{center='',hops=1,kinds=['reference','diagram'],query='',tag='',limit=200}={}){
  const types=new Set(kinds),allowed=graph.edges.filter(e=>types.has(e.kind)),byId=new Map(graph.nodes.map(n=>[n.id,n]));let candidate=new Set(byId.keys());
  if(center){candidate=new Set(byId.has(center)?[center]:[]);let frontier=new Set(candidate);for(let i=0;i<Math.min(2,Math.max(1,hops));i++){const next=new Set();for(const e of allowed){if(frontier.has(e.source)&&!candidate.has(e.target))next.add(e.target);if(frontier.has(e.target)&&!candidate.has(e.source))next.add(e.source);}for(const id of next)candidate.add(id);frontier=next;}}
- const term=query.trim().toLocaleLowerCase();const nodes=graph.nodes.filter(n=>candidate.has(n.id)&&(!term||n.title.toLocaleLowerCase().includes(term))&&(!tag||n.tags.includes(tag)));const total=nodes.length,ordered=center&&nodes.some(n=>n.id===center)?[nodes.find(n=>n.id===center),...nodes.filter(n=>n.id!==center)]:nodes,shown=ordered.slice(0,Math.max(1,limit)),ids=new Set(shown.map(n=>n.id));return {nodes:shown,edges:allowed.filter(e=>ids.has(e.source)&&ids.has(e.target)),issues:graph.issues.filter(i=>ids.has(i.source)),total,truncated:total>shown.length};
+ const term=query.trim().toLocaleLowerCase();const nodes=graph.nodes.filter(n=>candidate.has(n.id)&&(!term||n.title.toLocaleLowerCase().includes(term))&&(!tag||n.tags.includes(tag))); // 截断前按连接度排序：页面很多时保留枢纽及其邻居，而不是按创建顺序把核心页面截掉；
+ // 连接度相同时保持原有顺序，结果稳定可复现。
+ const degree=new Map(byId.keys().map(id=>[id,0]));
+ for(const e of allowed){degree.set(e.source,(degree.get(e.source)||0)+1);degree.set(e.target,(degree.get(e.target)||0)+1);}
+ const ranked=center?nodes:[...nodes].sort((a,b)=>(degree.get(b.id)||0)-(degree.get(a.id)||0));
+ const total=nodes.length,ordered=center&&nodes.some(n=>n.id===center)?[nodes.find(n=>n.id===center),...nodes.filter(n=>n.id!==center)]:ranked,shown=ordered.slice(0,Math.max(1,limit)),ids=new Set(shown.map(n=>n.id));return {nodes:shown,edges:allowed.filter(e=>ids.has(e.source)&&ids.has(e.target)),issues:graph.issues.filter(i=>ids.has(i.source)),total,truncated:total>shown.length};
 }
 export function createGraphCache(){let snapshot=null;return {clear(){snapshot=null;},get(workspaceId,pages){if(snapshot&&snapshot.workspaceId===workspaceId&&snapshot.pages.length===pages.length&&snapshot.pages.every((p,i)=>p===pages[i]))return snapshot.graph;const graph=buildGraph(pages);snapshot={workspaceId,pages:pages.slice(),graph};return graph;}};}

@@ -96,6 +96,9 @@ pub fn parse(text: &str) -> Vec<Value> {
         } else if let Some(t) = line.strip_prefix("> ") {
             kind = "quote";
             body = t.into()
+        } else if line == "[TOC]" {
+            kind = "toc";
+            body = String::new()
         } else if line.trim() == "---" {
             kind = "divider";
             body = String::new()
@@ -234,6 +237,7 @@ fn flat_export(blocks: &Value) -> String {
                     let fence = character.to_string().repeat(3.max(longest + 1));
                     format!("{fence}{info}\n{body}\n{fence}")
                 }
+                "toc" => "[TOC]".into(),
                 "divider" => "---".into(),
                 _ => body.to_owned(),
             };
@@ -320,4 +324,12 @@ pub fn export(value: &Value) -> String {
         );
     }
     output.join("\n\n")
+}
+
+#[test]
+fn contents_marker_round_trips_outside_fences() {
+    let blocks = parse("[TOC]\n\n# 计划\n\n```\n[TOC]\n```");
+    assert_eq!(blocks[0]["type"], "toc");
+    assert_eq!(blocks[2]["text"], "[TOC]");
+    assert!(export(&json!(blocks)).starts_with("[TOC]"));
 }

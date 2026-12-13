@@ -3,7 +3,8 @@
   "description": "主窗口和独立页面窗口通过共享核心读写笔记，并访问用户选择的导入和导出文件。",
   "windows": [
     "main",
-    "note-*"
+    "note-*",
+    "clipboard"
   ],
   "permissions": [
     "core:default",

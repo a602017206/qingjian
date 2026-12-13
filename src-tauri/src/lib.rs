@@ -1,3 +1,5 @@
+#[cfg(desktop)]
+mod clipboard;
 #[cfg(all(feature = "credential-smoke", target_os = "android"))]
 mod credential_smoke;
 mod credentials;
@@ -34,6 +36,12 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            #[cfg(desktop)]
+            if clipboard::standalone() {
+                app.manage(desktop::DesktopRuntime::default());
+                desktop::install(app.handle(), "zh-CN")?;
+                return Ok(());
+            }
             let root = match std::env::var("QINGJIAN_DATA_DIR") {
                 Ok(p) => std::path::PathBuf::from(p),
                 Err(_) => app.path().app_data_dir()?,
@@ -72,15 +80,32 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             dispatch,
+            clipboard::clip_environment,
+            clipboard::clip_native,
+            clipboard::clip_open,
+            clipboard::clip_dismiss,
             desktop::desktop_pending,
             desktop::desktop_complete,
             desktop::desktop_locale
         ]);
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![dispatch]);
-    let app = builder
-        .build(tauri::generate_context!())
-        .expect("轻笺启动失败");
+    let context = tauri::generate_context!();
+    #[cfg(desktop)]
+    let context = {
+        let mut context = context;
+        if clipboard::standalone() {
+            let window = &mut context.config_mut().app.windows[0];
+            window.url = tauri::WebviewUrl::App("clipboard.html".into());
+            window.title = "轻笺 · 剪贴板".into();
+            window.width = 1100.;
+            window.height = 430.;
+            window.min_height = Some(300.);
+            window.drag_drop_enabled = false;
+        }
+        context
+    };
+    let app = builder.build(context).expect("轻笺启动失败");
     app.run(|app, event| {
         #[cfg(desktop)]
         if let tauri::RunEvent::ExitRequested { ref api, .. } = event {

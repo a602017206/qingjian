@@ -144,7 +144,27 @@ body:has(#update-panel-root) #update-notification{display:none}#update-panel-roo
 .mindmap-branch{display:flex;align-items:center;width:max-content}.mindmap-row{margin:7px 0;min-width:0}.mindmap-row:not(:first-child):before{display:none}.mindmap-children{display:flex;flex-direction:column;position:relative;margin-left:22px;padding-left:22px}.mindmap-children:before{content:'';position:absolute;left:0;top:50%;width:22px;border-top:1px solid #9aabb0}.mindmap-children>.mindmap-branch{position:relative}.mindmap-children>.mindmap-branch:before{content:'';position:absolute;left:-22px;width:22px;border-top:1px solid #9aabb0}.mindmap-children>.mindmap-branch:after{content:'';position:absolute;left:-22px;top:0;bottom:0;border-left:1px solid #9aabb0}.mindmap-children>.mindmap-branch:first-child:after{top:50%}.mindmap-children>.mindmap-branch:last-child:after{bottom:50%}.mindmap-children>.mindmap-branch:only-child:after{display:none}
 .mindmap-full-view{overflow:auto;max-height:65vh}.mindmap-full-view .mindmap-tree{max-height:none;min-width:max-content}.mindmap-zoom-controls{display:flex;gap:8px;margin-bottom:8px}
 /* 知识图谱：纸面中的关系线，列表始终可用。 */
-.graph-workspace{max-width:1600px;margin:0 auto;padding:42px clamp(20px,4vw,64px) 70px}.graph-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:26px}.graph-heading h1{font-size:clamp(28px,3vw,40px);letter-spacing:-.04em;margin:6px 0}.graph-heading p,.graph-count,.graph-canvas-toolbar{color:var(--muted,#73827a);font-size:13px}.graph-eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;color:#6c9987}.graph-filters{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.graph-filters>label{display:grid;gap:6px;font-size:12px;color:var(--muted,#73827a)}.graph-filters input[type=search],.graph-filters select{min-width:145px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface,#fff);color:inherit}.graph-filters fieldset{display:flex;gap:12px;flex-wrap:wrap;margin:0;padding:0;border:0}.graph-filters legend{font-size:12px;color:var(--muted,#73827a);margin-bottom:6px}.graph-filters fieldset label{display:flex;gap:4px;align-items:center;font-size:13px}.graph-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,340px);gap:22px;align-items:start}.graph-primary,.graph-details{border:1px solid var(--line);border-radius:14px;background:var(--surface,#fff);overflow:hidden}.graph-canvas-toolbar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}.graph-canvas-toolbar button{background:none;border:0;color:inherit;padding:5px 8px;cursor:pointer}.graph-canvas{overflow:auto;height:min(62vh,660px);background-image:radial-gradient(#91ad9e35 1px,transparent 1px);background-size:22px 22px}.graph-canvas svg{display:block;margin:auto;width:calc(min(100%, 520px)*var(--graph-scale,1));height:auto;max-width:none}.graph-edge{stroke:#a7bbb0;stroke-width:1.2;opacity:.68}.graph-edge-diagram{stroke:#a091c2;stroke-dasharray:5 4}.graph-edge-hierarchy{stroke:#d3aa72;stroke-dasharray:2 4}.graph-canvas marker path{fill:#98afa3}.graph-node{cursor:pointer}.graph-node circle{fill:#edf7f0;stroke:#6f9e85;stroke-width:2}.graph-node.selected circle{fill:#5f947a;stroke:#315e49;stroke-width:3}.graph-node text{fill:var(--ink);font-size:12px;paint-order:stroke;stroke:var(--surface,#fff);stroke-width:3px;stroke-linejoin:round}.graph-node:focus circle{stroke:#276d55;stroke-width:4}.graph-node-list{padding:16px;border-top:1px solid var(--line);display:flex;gap:7px;flex-wrap:wrap}.graph-node-list h2{width:100%;font-size:13px;margin:0 0 4px}.graph-node-list button{border:1px solid var(--line);background:transparent;color:inherit;border-radius:20px;padding:6px 10px;cursor:pointer}.graph-node-list button.selected{border-color:#5f947a;background:#5f947a22}.graph-details{padding:20px;max-height:78vh;overflow:auto}.graph-details h2{margin:0 0 12px;font-size:20px;overflow-wrap:anywhere}.graph-details h3{margin:22px 0 10px;font-size:13px}.graph-details>p,.graph-relations,.graph-issues{font-size:13px;color:var(--muted,#73827a)}.graph-detail-actions{display:flex;flex-wrap:wrap;gap:6px}.graph-relations,.graph-issues{list-style:none;margin:0;padding:0}.graph-relations li,.graph-issues li{padding:11px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.graph-relations button,.graph-issues button{border:0;background:none;padding:0;color:var(--ink);font-weight:600;cursor:pointer}.graph-relations small,.graph-issues small{display:block;margin-top:5px}.graph-relations p,.graph-issues p{margin:5px 0 0;white-space:pre-wrap}.graph-direction{font-size:11px;color:#5f947a;margin-right:5px}@media(max-width:760px){.graph-workspace{padding:24px 16px 70px}.graph-grid{display:flex;flex-direction:column}.graph-primary,.graph-details{width:100%}.graph-details{max-height:none}.graph-canvas{height:360px}.graph-filters>label{flex:1}.graph-filters input[type=search],.graph-filters select{width:100%;min-width:0}.graph-heading h1{font-size:28px}}
+.graph-workspace{max-width:1600px;margin:0 auto;padding:42px clamp(20px,4vw,64px) 70px}
+/* 图谱页给画布让出高度：标题与筛选区收紧，剩余空间全给画布。 */
+.main-scroll:has(.graph-workspace) .graph-workspace{padding-top:24px}
+.main-scroll:has(.graph-workspace) .graph-heading{margin-bottom:10px;gap:10px}
+.main-scroll:has(.graph-workspace) .graph-heading h1{font-size:26px;margin:0 0 4px}
+.main-scroll:has(.graph-workspace) .graph-heading p{margin:0;font-size:13px}
+.main-scroll:has(.graph-workspace) .graph-filters{margin-bottom:10px;gap:10px}
+/* 图谱页占满整屏：标题与筛选器固定，剩下��高度全部留给画布。 */
+.main-scroll:has(.graph-workspace) .graph-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:26px}.graph-heading h1{font-size:clamp(28px,3vw,40px);letter-spacing:-.04em;margin:6px 0}.graph-heading p,.graph-count,.graph-canvas-toolbar{color:var(--muted,#73827a);font-size:13px}.graph-eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;color:#6c9987}.graph-filters{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:end;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.graph-filters>label{display:grid;gap:6px;font-size:12px;color:var(--muted,#73827a)}.graph-filters input[type=search],.graph-filters select{min-width:145px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface,#fff);color:inherit}.graph-filters fieldset{display:flex;gap:12px;flex-wrap:wrap;margin:0;padding:0;border:0}.graph-filters legend{font-size:12px;color:var(--muted,#73827a);margin-bottom:2px}.graph-filters fieldset label{display:flex;gap:4px;align-items:center;font-size:13px}.graph-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,340px);gap:20px;align-items:stretch;min-height:0}
+/* 右侧栏：页面列表与详情纵向堆叠，画布独占左侧整列。 */
+.graph-side{display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto}
+.graph-side .graph-node-list{flex:none;max-height:38%;overflow-y:auto}.graph-primary,.graph-details{border:1px solid var(--line);border-radius:14px;background:var(--surface,#fff);overflow:hidden}
+/* 画布列：高度与画布一致，不再被右侧内容撑高。 */
+.main-scroll:has(.graph-workspace) .graph-primary{height:var(--graph-canvas-h,560px);display:flex;flex-direction:column}
+.main-scroll:has(.graph-workspace) .graph-canvas{flex:1;min-height:0;height:auto}
+.main-scroll:has(.graph-workspace) .graph-side{height:var(--graph-canvas-h,560px)}.graph-canvas-toolbar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line)}.graph-canvas-toolbar button{background:none;border:0;color:inherit;padding:5px 8px;cursor:pointer;border-radius:7px}.graph-canvas-toolbar button:hover{background:#5f947a18}.graph-zoom-controls{display:flex;align-items:center;gap:2px}.graph-zoom-controls button{min-width:30px;font-size:13px}.graph-zoom-controls button[data-action=graphFit]{font-size:12px;padding:5px 9px;margin-left:4px;border:1px solid var(--line)}.graph-canvas{position:relative;overflow:hidden;overscroll-behavior:contain;height:var(--graph-canvas-h,clamp(360px,calc(100svh - 320px),900px));background-image:radial-gradient(#91ad9e35 1px,transparent 1px);background-size:22px 22px;cursor:grab}.graph-canvas.is-grabbing{cursor:grabbing}.graph-canvas .graph-drag-handle{position:sticky;left:12px;bottom:10px;display:inline-block;margin:-26px 0 10px 12px;padding:4px 9px;border-radius:20px;background:#ffffffe6;border:1px solid var(--line);color:#73827a;font-size:11px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity .2s}.graph-canvas:hover .graph-drag-handle{opacity:1}.graph-edge{stroke:#a7bbb0;stroke-width:1.2;opacity:.68}.graph-edge-diagram{stroke:#a091c2;stroke-dasharray:5 4}.graph-edge-hierarchy{stroke:#d3aa72;stroke-dasharray:2 4}.graph-canvas marker path{fill:#98afa3}.graph-node{cursor:pointer}.graph-node circle{fill:#edf7f0;stroke:#6f9e85;stroke-width:2}.graph-node.selected circle{fill:#5f947a;stroke:#315e49;stroke-width:3}.graph-node text{fill:var(--ink);font-size:12px;paint-order:stroke;stroke:var(--surface,#fff);stroke-width:3px;stroke-linejoin:round}.graph-node:focus circle{stroke:#276d55;stroke-width:4}.graph-node-list{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface,#fff);display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:0}
+.graph-node-list h2{margin:0 0 4px;font-size:13px;color:var(--muted,#73827a)}
+.graph-node-list button{text-align:left}
+.graph-node-list h2{width:100%;margin:0;font-size:13px;color:var(--muted,#73827a)}.graph-node-list h2{width:100%;font-size:13px;margin:0 0 4px}.graph-node-list button{border:1px solid var(--line);background:transparent;color:inherit;border-radius:20px;padding:6px 10px;cursor:pointer}.graph-node-list button.selected{border-color:#5f947a;background:#5f947a22}.graph-details{padding:16px;overflow:auto;flex:none;max-height:none}
+/* 详情面板固定高度并内部滚动，画布才能吃掉主区剩余空间。 */
+.main-scroll:has(.graph-workspace) .graph-details h2{margin:0 0 12px;font-size:20px;overflow-wrap:anywhere}.graph-details h3{margin:22px 0 10px;font-size:13px}.graph-details>p,.graph-relations,.graph-issues{font-size:13px;color:var(--muted,#73827a)}.graph-detail-actions{display:flex;flex-wrap:wrap;gap:6px}.graph-relations,.graph-issues{list-style:none;margin:0;padding:0}.graph-relations li,.graph-issues li{padding:11px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.graph-relations button,.graph-issues button{border:0;background:none;padding:0;color:var(--ink);font-weight:600;cursor:pointer}.graph-relations small,.graph-issues small{display:block;margin-top:5px}.graph-relations p,.graph-issues p{margin:5px 0 0;white-space:pre-wrap}.graph-direction{font-size:11px;color:#5f947a;margin-right:5px}@media(max-width:760px){.graph-workspace{padding:24px 16px 70px}.graph-grid{display:flex;flex-direction:column}.graph-primary,.graph-details{width:100%}.graph-details{max-height:none;overflow:visible}.graph-canvas{min-height:260px}.graph-filters>label{flex:1}.graph-filters input[type=search],.graph-filters select{width:100%;min-width:0}.graph-heading h1{font-size:28px}}
 
 @media(max-width:760px){.graph-primary{display:flex;flex-direction:column}.graph-node-list{order:-1;border-top:0;border-bottom:1px solid var(--line)}.graph-canvas-toolbar{border-top:0}}
 #graph-link-search{width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}.graph-link-choices{display:flex;flex-direction:column;max-height:45vh;overflow:auto;margin-top:10px}.graph-link-choices button{text-align:left;padding:9px;border-radius:6px}.graph-link-choices button[hidden]{display:none}
@@ -158,4 +178,115 @@ body:has(#update-panel-root) #update-notification{display:none}#update-panel-roo
 @media(max-width:760px){.freeform-editor .freeform-svg{touch-action:pan-y}.freeform-editor .freeform-zoomed .freeform-svg{touch-action:pan-x pan-y}}
 
 /* 知识图谱按节点数扩展画布，拖动仅改变当前查看状态。 */
-.graph-canvas svg{width:calc(var(--graph-width,520px)*var(--graph-scale,1));height:auto;margin:0;max-width:none}.graph-node{cursor:grab;touch-action:none;user-select:none}.graph-node:active{cursor:grabbing}
+/* 画布内容用 flex 居中：缩放后宽高都小于可视区时，图停在正中间而不是贴左上角。 */
+/* 无限画布：svg 铺满可视区，图形坐标由 graphState.pan/zoom 在内部变换，画布本身没有边界。 */
+.graph-canvas{display:block;overflow:hidden}.graph-canvas svg{position:absolute;inset:0;width:100%;height:100%;display:block;max-width:none;touch-action:none;overflow:visible}
+.graph-layer{transform-origin:0 0}.graph-node{cursor:pointer;touch-action:none;user-select:none}.graph-node:active{cursor:grabbing}
+
+/* 知识图谱与思维导图视觉升级：力导向布局下的节点光晕、入场动效、流光连线与卡片化导图。 */
+.graph-node-body{opacity:0;animation:graphNodeIn .5s cubic-bezier(.22,1.2,.36,1) forwards;animation-delay:var(--node-delay,0s);transform-box:fill-box;transform-origin:center}
+@keyframes graphNodeIn{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
+.graph-node-glow{fill:var(--accent-soft,#6f9e8522);opacity:.9;transition:opacity .25s,r .25s}
+.graph-node-ring{fill:none;stroke:#6f9e8588;stroke-width:1.4;stroke-dasharray:4 3;transition:stroke .25s,stroke-dashoffset .4s;animation:graphRingSpin 14s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes graphRingSpin{to{stroke-dashoffset:-70}}
+.graph-node-disc{fill:#edf7f0;stroke:#6f9e85;stroke-width:2;transition:fill .2s,stroke .2s}
+.graph-node:hover .graph-node-disc{fill:#d7ecdf;stroke:#4b7d64}
+.graph-node:hover .graph-node-glow{opacity:1}
+.graph-node.center .graph-node-disc{fill:#5f947a;stroke:#315e49;stroke-width:3}
+.graph-node.center .graph-node-ring{stroke:#5f947ab0;stroke-width:2}
+.graph-node.selected .graph-node-disc{fill:#5f947a;stroke:#315e49;stroke-width:3}
+.graph-node.selected .graph-node-ring{stroke:#315e49;stroke-dasharray:none}
+.graph-node.selected~.graph-node .graph-node-disc{opacity:.35}
+.graph-node text{font-weight:500;transition:opacity .2s}
+.graph-node.dragging{animation:none;opacity:1}
+.graph-edge{transition:stroke .2s,opacity .2s}
+.graph-edge::after{content:''}
+.graph-canvas .graph-edge{stroke-dasharray:6 5;animation:graphEdgeFlow 1.6s linear infinite;animation-delay:var(--edge-delay,0s)}
+@keyframes graphEdgeFlow{to{stroke-dashoffset:-22}}
+.graph-canvas:hover .graph-edge{opacity:.5}.graph-edge.hot{stroke:#5f947a;stroke-width:1.8;opacity:.95}.graph-canvas .graph-node text{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round;fill:#33443c;font-weight:500}
+.graph-node text{font-size:calc(11px*var(--label-scale,1))}
+/* 主要页面的标签放在圆盘右侧，与 GitHub 的节点标签一致；其余用居中短标签。 */
+.graph-node text.side{font-size:calc(12px*var(--label-scale,1));font-weight:600;paint-order:stroke;stroke-width:4px}
+.graph-edge{stroke-width:calc(1.2px*var(--edge-scale,1))}
+/* 标签字号随连接度提升：枢纽页面始终可读，孤立页面退到背景层，形成类似 GitHub 的分层感。 */
+.graph-node.major text{font-weight:600;fill:#2c3a33}
+.graph-node.leaf text{opacity:.72}
+.graph-node.major .graph-node-disc{fill:#e2f2e8}
+.graph-node.leaf .graph-node-disc{fill:#f1f8f3;stroke-width:1.5;stroke-opacity:.8}
+.graph-node.selected~.graph-node .graph-node-disc{opacity:.35}.graph-node.selected~.graph-node text{opacity:.35}
+.graph-canvas{contain:paint}
+.graph-workspace,.mindmap-tree{--motion-safe:1}
+@media(prefers-reduced-motion:reduce){.graph-node-body{animation:none;opacity:1}.graph-canvas .graph-edge{animation:none;stroke-dasharray:none}.graph-node-ring{animation:none}}
+/* 思维导图：深度配色卡片、圆角折线连接、折叠呼吸点、入场渐现。 */
+.mindmap-node{border:1px solid #6f9e8533;transition:box-shadow .25s,transform .25s,border-color .25s;position:relative}
+.mindmap-row:hover .mindmap-node{box-shadow:0 4px 14px #6f9e8533;transform:translateY(-1px);border-color:#6f9e8577}
+.mindmap-branch{opacity:0;animation:mindmapBranchIn .4s ease-out forwards;animation-delay:var(--branch-delay,0ms)}
+@keyframes mindmapBranchIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+.mindmap-depth-0>.mindmap-row .mindmap-node{background:linear-gradient(135deg,#5f947a,#3e7a5f);color:#f4faf6;border-color:#315e49;font-weight:600;box-shadow:0 3px 10px #5f947a44}
+.mindmap-depth-0>.mindmap-row .mindmap-node input{color:#f4faf6;font-weight:600}
+.mindmap-depth-1>.mindmap-row .mindmap-node{background:linear-gradient(135deg,#e5f2eb,#d3e8dc)}
+.mindmap-depth-2>.mindmap-row .mindmap-node{background:linear-gradient(135deg,#eef4f0,#e0ede5)}
+.mindmap-depth-3>.mindmap-row .mindmap-node,.mindmap-depth-4>.mindmap-row .mindmap-node,.mindmap-depth-5>.mindmap-row .mindmap-node{background:#f3f8f5}
+.mindmap-row.has-children>.mindmap-node:before{content:'';width:7px;height:7px;border-radius:50%;background:#5f947a;box-shadow:0 0 0 3px #5f947a33;animation:mindmapPulse 2.4s ease-in-out infinite;flex-shrink:0}
+@keyframes mindmapPulse{0%,100%{box-shadow:0 0 0 3px #5f947a33}50%{box-shadow:0 0 0 6px #5f947a18}}
+.mindmap-row.folded>.mindmap-node{border-style:dashed;opacity:.82}
+.mindmap-children>.mindmap-branch:before,.mindmap-children:before,.mindmap-children>.mindmap-branch:after{border-color:#9ab8a8}
+.mindmap-children>.mindmap-branch:first-child:before{border-top-right-radius:10px}
+@media(prefers-reduced-motion:reduce){.mindmap-branch{animation:none;opacity:1}.mindmap-row.has-children>.mindmap-node:before{animation:none}}
+
+.contents-block{display:grid;flex:1;min-width:0;gap:1px;padding:6px 0;border-left:2px solid var(--line);color:var(--muted)}
+.contents-block button,.contents-block span{text-align:left;font-size:14px;padding:4px 6px;overflow-wrap:anywhere}
+.contents-block button{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+.contents-block button:hover{color:var(--accent)}
+.chart-view{max-width:900px;margin:14px auto;padding:18px 20px 24px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.chart-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.chart-controls .view-setting{margin:0;max-width:100%}
+.chart-controls select{min-width:0;max-width:170px}
+.chart-view h3{font-size:20px;font-variant-numeric:tabular-nums;margin:22px 0 4px}
+.chart-view p{color:var(--muted);font-size:12px}
+.chart-donut{width:156px;height:156px;margin:16px auto;border-radius:50%;display:grid;place-items:center}
+.chart-donut strong{background:var(--bg);border-radius:50%;width:110px;height:110px;display:grid;place-items:center;text-align:center;font-size:19px}
+.chart-line{display:block;width:100%;max-height:240px;margin:10px auto}
+.chart-view details{border-top:1px solid var(--line)}
+.chart-view summary{cursor:pointer;display:grid;grid-template-columns:minmax(74px,23%) 1fr minmax(45px,15%);align-items:center;gap:12px;padding:13px 0;font-size:14px}
+.chart-view summary::-webkit-details-marker{display:none}
+.chart-view summary i{display:inline-block;margin-right:8px;width:9px;height:9px;border-radius:3px;background:var(--series)}
+.chart-view summary b{height:14px;background:var(--sidebar);border-radius:4px}
+.chart-view summary em{display:block;height:100%;background:var(--series);border-radius:4px}
+.chart-view summary strong{text-align:right;font-variant-numeric:tabular-nums}
+.chart-view details[open] summary,.chart-view summary:hover{color:var(--accent)}
+.chart-view [data-record-id]{display:flex;gap:10px;align-items:center;padding:4px 12px;background:var(--surface)}
+.chart-view [data-record-id] button{flex:1;min-width:0;text-align:left;padding:7px}
+@media(min-width:761px){.database-view-popover .view-layout-picker{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:600px){.chart-view{padding:12px}.chart-controls .view-setting{width:100%;justify-content:space-between}}
+
+/* 页内查找保持在编辑器外，切换结果不会重建输入框。 */
+.page-finder{position:fixed;z-index:34;right:18px;top:calc(68px + env(safe-area-inset-top));width:min(388px,calc(100vw - 24px));background:var(--bg);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;max-height:min(65dvh,520px);color:var(--ink)}
+.finder-bar,.finder-filters,.page-finder button,.block-code .code-label,.block-code .code-label button{display:flex;align-items:center;gap:6px}
+.finder-bar{padding:8px 10px 8px 14px;border-bottom:1px solid var(--line);color:var(--muted)}
+.finder-bar input{flex:1;min-width:0;color:var(--ink);background:transparent;outline:0;border:0;font-size:14px;padding:6px 2px}
+.finder-bar button{justify-content:center;min-width:26px;height:28px}
+.finder-bar:focus-within{border-color:var(--accent)}
+.finder-filters{padding:9px 12px;color:var(--muted);font-size:12px}
+.finder-filters button,.code-label button{padding:4px 8px;border-radius:5px}
+.finder-filters [data-count]{margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.finder-results{overflow:auto;min-height:0;padding:0 7px 5px;overscroll-behavior:contain}
+.finder-results button{width:100%;padding:8px 10px 8px calc(10px + var(--level,0)*10px);text-align:left;border-radius:7px;gap:12px;min-height:36px;font-size:13px}
+.finder-results button small{min-width:48px;color:var(--muted);font-size:11px}
+.finder-results button span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.finder-results mark{background:#ffdc89;color:#392907;border-radius:2px}
+.page-finder button:hover,.block-code .code-label button:hover{background:var(--sidebar)}
+.page-finder [aria-pressed=true],.page-finder [aria-current=true],.block-code .code-label button[aria-pressed=true],.outline-section button[aria-current=true]{color:var(--accent);background:var(--accent-soft);border-radius:6px}
+.page-finder footer{padding:10px 16px;font-size:12px;background:var(--surface);color:var(--muted);border-top:1px solid var(--line)}
+.block.page-hit{box-shadow:0 0 0 2px var(--accent);background:var(--accent-soft);border-radius:6px}
+.block-code .code-label{font-size:12px;min-width:0;flex-wrap:wrap;margin:0 0 7px}
+.block-code .code-label>span{margin-right:auto;overflow-wrap:anywhere}
+.block-code .code-label button{font:12px var(--body-font);color:var(--muted)}
+.block-code.code-wrapped .block-render,.block-code.code-wrapped .block-render code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
+.details-open .document-aside{position:sticky;top:0;align-self:flex-start;max-height:calc(100dvh - 100px);overflow:auto}
+@media(max-width:759px){
+ .page-finder{right:12px;top:calc(8px + env(safe-area-inset-top));max-height:min(46dvh,380px)}
+ .finder-bar{gap:3px}.finder-bar input{font-size:16px}.finder-bar button{width:32px;height:34px}
+ .finder-results button,.finder-filters button,.block-code .code-label button{min-height:36px}
+ .finder-filters{padding:3px 6px}.page-finder footer{padding:6px 10px}
+}

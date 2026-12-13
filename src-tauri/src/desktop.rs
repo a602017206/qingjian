@@ -19,9 +19,20 @@ pub struct DesktopRuntime {
 }
 fn text(locale: &str, key: &str) -> &'static str {
     let traditional = locale == "zh-TW";
+    if crate::clipboard::standalone() {
+        match (key, traditional) {
+            ("file", false) => return "剪贴板",
+            ("file", true) => return "剪貼簿",
+            ("new", false) => return "新建文本",
+            ("new", true) => return "新增文字",
+            _ => {}
+        }
+    }
     match (key, traditional) {
         ("app", false) => "轻笺",
         ("app", true) => "輕箋",
+        ("clipboard", false) => "打开剪贴板",
+        ("clipboard", true) => "開啟剪貼簿",
         ("show", false) => "显示轻笺",
         ("show", true) => "顯示輕箋",
         ("search", false) => "快速搜索",
@@ -93,6 +104,11 @@ pub fn show(app: &tauri::AppHandle, label: &str) {
 pub fn request(app: &tauri::AppHandle, action: &str) {
     let windows: Vec<String> = if action == "quit" {
         app.webview_windows().keys().cloned().collect()
+    } else if app
+        .get_webview_window("clipboard")
+        .is_some_and(|win| win.is_focused().unwrap_or(false))
+    {
+        vec!["clipboard".into()]
     } else {
         vec!["main".into()]
     };
@@ -109,9 +125,18 @@ pub fn request(app: &tauri::AppHandle, action: &str) {
 }
 pub fn menu_event(app: &tauri::AppHandle, id: &str) {
     match id {
+        "desktop-clipboard" => {
+            show(app, "main");
+            let _ = app.emit_to("main", "qingjian-clip-menu", ());
+        }
         "desktop-show" => show(app, "main"),
         "desktop-search" | "desktop-new" => {
-            show(app, "main");
+            if !app
+                .get_webview_window("clipboard")
+                .is_some_and(|win| win.is_focused().unwrap_or(false))
+            {
+                show(app, "main");
+            }
             request(
                 app,
                 if id == "desktop-search" {
@@ -185,6 +210,7 @@ pub fn install(app: &tauri::AppHandle, locale: &str) -> tauri::Result<()> {
             &item(app, "desktop-show", locale, "show", None)?,
             &item(app, "desktop-search", locale, "search", None)?,
             &item(app, "desktop-new", locale, "new", None)?,
+            &item(app, "desktop-clipboard", locale, "clipboard", None)?,
             &Item::separator(app)?,
             &item(app, "desktop-quit", locale, "quit", None)?,
         ],

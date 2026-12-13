@@ -3216,6 +3216,7 @@ version = "0.0.8"
 dependencies = [
  "android-native-keyring-store",
  "apple-native-keyring-store",
+ "cc",
  "keyring-core",
  "notebook-core",
  "serde_json",

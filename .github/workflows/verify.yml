@@ -68,6 +68,7 @@ jobs:
           npm run test:e2e:property-anchor
           npm run test:e2e:page-links
           npm run test:e2e:markdown-paste
+          npm run test:e2e:plugins
           npm run test:e2e:database-views
           npm run test:e2e:editor
           npm run test:e2e:updates

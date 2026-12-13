@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "meeting-tools",
+  "name": "会议速记",
+  "description": "为讨论、决议和跟进准备常用的记录格式。",
+  "commands": [
+    {"key": "meeting", "name": "会议纪要", "text": "**会议主题**\n\n**参会人**\n\n**讨论要点**\n\n**下一步**\n"},
+    {"key": "decision", "name": "记录决议", "text": "**决议**　\n**依据**　\n**责任人**　\n**复查日期**　"},
+    {"key": "followup", "name": "事项跟进", "text": "**待跟进**　\n负责人　\n截止日期　\n验收标准　"}
+  ]
+}

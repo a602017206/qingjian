@@ -1901,3 +1901,35 @@ fn column_layout_rejects_invalid_containers_and_width_without_partial_save() {
         0
     );
 }
+
+#[test]
+fn chart_and_contents_survive_restart_and_invalid_chart_is_rejected() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = Store::new(d.path()).unwrap();
+    let w = create(&mut s, "图表");
+    let mut db = named_view_database();
+    db["views"][0]["type"] = json!("chart");
+    db["views"][0]["chartMetric"] = json!("amount");
+    db["views"][0]["chartStyle"] = json!("bar");
+    let page =
+        json!({"title":"图表页面","blocks":[{"id":"toc","type":"toc","text":""}],"database":db});
+    s.dispatch("save", json!({"workspaceId":w,"page":page}))
+        .unwrap();
+    drop(s);
+    let mut s = Store::new(d.path()).unwrap();
+    for (key, value) in [
+        ("chartMetric", "missing"),
+        ("chartMetric", "status"),
+        ("chartStyle", "script"),
+    ] {
+        let mut invalid = page.clone();
+        invalid["database"]["views"][0][key] = json!(value);
+        assert!(s
+            .dispatch("save", json!({"workspaceId":w,"page":invalid}))
+            .is_err());
+    }
+    let pages = s.dispatch("pages", json!({"workspaceId":w})).unwrap();
+    assert_eq!(pages.as_array().unwrap().len(), 1);
+    assert_eq!(pages[0]["database"]["views"], db["views"]);
+    assert_eq!(pages[0]["blocks"][0]["type"], "toc");
+}

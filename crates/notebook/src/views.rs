@@ -106,9 +106,15 @@ pub(crate) fn validate(db: &Value) -> Result<()> {
             || name.trim().is_empty()
             || name.chars().count() > 120
             || !names.insert(name.trim())
-            || !["table", "board", "list", "gallery", "calendar"].contains(&text(view, "type"))
+            || !["table", "board", "list", "gallery", "calendar", "chart"]
+                .contains(&text(view, "type"))
         {
             return Err("数据库视图名称、标识或类型无效".into());
+        }
+        if view.get("chartStyle").is_some()
+            && !["bar", "line", "donut"].contains(&text(view, "chartStyle"))
+        {
+            return Err("图表样式无效".into());
         }
         filter(&view["filter"], columns, 0, &mut 0, &mut HashSet::new())?;
         let sorts = view["sorts"].as_array().ok_or("视图排序必须是列表")?;
@@ -140,6 +146,7 @@ pub(crate) fn validate(db: &Value) -> Result<()> {
         for (key, kinds) in [
             ("groupColumnId", vec!["select", "status"]),
             ("dateColumnId", vec!["date"]),
+            ("chartMetric", vec!["number"]),
         ] {
             if let Some(id) = view.get(key) {
                 if !id.is_string()

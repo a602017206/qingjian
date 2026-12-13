@@ -1,0 +1,47 @@
+import {chromium} from 'playwright';
+import {pathToFileURL} from 'node:url';
+import {readFile,mkdir} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+
+await mkdir('test-results',{recursive:true});
+const browser=await chromium.launch({headless:true,...(process.platform==='darwin'?{channel:'chrome'}:{})});
+try {
+ const page=await browser.newPage({viewport:{width:1280,height:820}});
+ page.setDefaultTimeout(4000);
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',r=>{if(!r.url().startsWith('file:'))errors.push(r.url());});
+ await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.copied=s}}));
+ await page.goto(pathToFileURL('artifacts/功能体验版/功能选单.html').href);
+ const count=()=>page.locator('article:visible').count();
+ assert.equal(await count(),30);
+ await page.check('#priority input');
+ assert.equal(await count(),6);
+ await page.check('[value=S11]');
+ await page.click('[data-filter=轻笺]');
+ assert.equal(await count(),3);
+ await page.check('[value=Q12]');
+ await page.click('#copy');
+ assert.equal(await page.evaluate(()=>window.copied),'S11、Q12');
+ await page.fill('#search','时间线');
+ assert.equal(await count(),1);
+ await page.click('[data-filter=全部]');
+ await page.fill('#search','');
+ await page.screenshot({path:'test-results/feature-menu.png'});
+ await page.click('[data-mode=projects]');
+ assert.equal(await count(),16);
+ await page.click('[data-mode=done]');
+ assert.equal(await count(),9);
+ await page.click('[data-mode=choices]');
+ const download=page.waitForEvent('download');
+ await page.click('#export');
+ const written=await readFile(await (await download).path(),'utf8');
+ assert.match(written,/S11.+顺序粘贴队列/);
+ assert.match(written,/Q12.+跨页同步块/);
+ await page.setViewportSize({width:375,height:790});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await page.click('#clear');
+ assert.equal(await page.locator('article input:checked').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('离线选单的计数、跨应用勾选、筛选、复制、导出、清空与窄屏检查通过。');
+}finally{await browser.close();}
