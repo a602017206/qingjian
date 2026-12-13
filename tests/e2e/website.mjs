@@ -9,7 +9,7 @@ const imageHash = data => createHash('sha256').update(data).digest('hex');
 
 const root = fileURLToPath(new URL('../../website/', import.meta.url));
 const output = fileURLToPath(new URL('../../test-results/website/', import.meta.url));
-const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.mjs': 'text/javascript', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.txt': 'text/plain', '.xml': 'application/xml' };
+const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.mjs': 'text/javascript', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.txt': 'text/plain', '.xml': 'application/xml' };
 const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
   if (!pathname.startsWith('/qingjian/')) { response.writeHead(404); response.end(); return; }
@@ -127,6 +127,20 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'midnight');
   checks.push('九种主题语言组合与刷新持久化，主题驱动 3D 材质');
 
+  const suitieShot = name => page.locator('#suitie').screenshot({
+    path: path.join(output, name), animations: 'disabled',
+    style: '.site-header, .skip-link { visibility: hidden !important; }'
+  });
+  await page.locator('.desktop-nav a[href="#suitie"]').click();
+  for (const name of ['suitie', 'suitie-setup']) {
+    await page.locator(`#suitie a[href$="/${name}.png"]`).click();
+    await page.waitForSelector('#screenshot-dialog[open]');
+    await page.locator('#dialog-screenshot').evaluate(img => img.decode());
+    assert.match(await page.locator('#dialog-screenshot').getAttribute('alt'), /Suitie/);
+    assert.ok((await page.locator('#dialog-screenshot').getAttribute('src')).endsWith(`/${name}.png`));
+    await page.keyboard.press('Escape');
+  }
+  checks.push('随贴入口、独立剪贴板截图与授权说明');
   await page.locator('#tab-database').click();
   assert.match(await page.locator('#product-screenshot').getAttribute('src'), /database.webp$/);
   await page.locator('#tab-database').press('ArrowRight');
@@ -134,6 +148,7 @@ try {
   assert.match(await page.locator('#product-screenshot').getAttribute('src'), /mobile.webp$/);
   await page.locator('#screenshot-open').click();
   assert.equal(await page.locator('#screenshot-dialog').isVisible(), true);
+  assert.match(await page.locator('#dialog-screenshot').getAttribute('src'), /mobile.webp$/);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#screenshot-dialog').isVisible(), false);
   await page.locator('#tab-mobile').press('Home');
@@ -165,8 +180,13 @@ try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px/${language} 不应横向溢出：${JSON.stringify(overflow)}`);
     }
     if (width <= 768) {
+      if (width === 390) {
+        await page.locator('#language').selectOption('zh-CN');
+        await suitieShot('suitie-mobile.png');
+      }
       await page.locator('#menu-toggle').click();
       assert.equal(await page.locator('#mobile-nav').isVisible(), true);
+      assert.equal(await page.locator('#mobile-nav a[href="#suitie"]').isVisible(), true);
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#mobile-nav').isVisible(), false);
       await page.locator('#menu-toggle').click();
@@ -190,6 +210,7 @@ try {
   await page.locator('#language').selectOption('zh-CN');
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await page.screenshot({ path: path.join(output, 'desktop-paper-full.png'), fullPage: true });
+  await suitieShot('suitie-desktop.png');
   checks.push('五种屏宽 × 三语言、移动导航与无横向溢出');
 
   assert.deepEqual(errors, [], '主页面不应有 JavaScript 错误');
@@ -260,6 +281,7 @@ try {
   assert.equal(await noScript.locator('h1').isVisible(), true);
   assert.equal(await noScript.locator('.noscript-note').isVisible(), true);
   assert.equal(await noScript.locator('#download a[href*="/latest/download/"]').count(), 7);
+  assert.equal(await noScript.locator('#suitie a[href$="suitie.yml"]').isVisible(), true);
   assert.equal(await noScript.locator('.feature-card').first().isVisible(), true);
   checks.push('关闭 JavaScript 仍可阅读和下载');
 

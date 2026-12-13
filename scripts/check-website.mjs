@@ -13,7 +13,7 @@ for (const language of languages) {
   assert.deepEqual(Object.keys(messages[language]), keys, `${language} 字典键必须一致`);
   for (const [key, value] of Object.entries(messages[language])) assert.ok(typeof value === 'string' && value.trim(), `${language}.${key} 不得留空`);
 }
-for (const [, key] of html.matchAll(/data-i18n(?:-aria|-title|-alt)?="([^"]+)"/g)) assert.ok(keys.includes(key), `缺少文案：${key}`);
+for (const [, key] of html.matchAll(/data-(?:i18n(?:-aria|-title|-alt)?|zoom)="([^"]+)"/g)) assert.ok(keys.includes(key), `缺少文案：${key}`);
 for (const [, url] of html.matchAll(/(?:src|href)="(\.\/[^"#]+)"/g)) await stat(path.resolve(root, url));
 for (const [, anchor] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(html.includes(`id="${anchor}"`), `缺少锚点：${anchor}`);
 for (const [, id] of html.matchAll(/<use href="#([^"]+)"/g)) assert.ok(html.includes(`id="${id}"`), `缺少图标：${id}`);
@@ -22,8 +22,15 @@ for (const name of ['three.module.min.js', 'three.core.min.js', 'LICENSE']) asse
 const license = await readFile(path.join(root, 'vendor/three/LICENSE'), 'utf8');
 assert.match(license, /MIT License/);
 assert.match(html, /<html lang="zh-CN"/);
-assert.match(html, /0\.0\.6/);
-assert.match(html, /0\.0\.7/);
+assert.match(html, /releases\/tag\/v0\.0\.8"/);
+assert.match(html, /id="suitie"/);
+assert.match(html, /actions\/workflows\/suitie\.yml/);
+const info = await readFile(path.resolve(root, '../suitie/Info.plist'), 'utf8');
+const version = info.match(/CFBundleShortVersionString<\/key>\s*<string>([^<]+)/)[1];
+for (const language of languages) {
+  assert.ok(messages[language]['download.stable'].includes('0.0.8'));
+  assert.ok(messages[language]['suitie.note'].includes(version));
+}
 const downloads = [...html.matchAll(/href="https:\/\/github.com\/a602017206\/qingjian\/releases\/latest\/download\/([^"]+)"/g)].map(match => match[1]);
 assert.deepEqual(downloads.sort(), ['qingjian-macos-arm64.zip', 'qingjian-macos-x64.zip', 'qingjian-windows-x64.exe', 'qingjian-linux-x64.deb', 'qingjian-linux-x64.AppImage', 'qingjian-android-arm64.apk', 'qingjian-ios-unsigned-arm64.ipa'].sort());
 assert.ok(!/<script[^>]+src="https?:/.test(html), '脚本应由本站提供');

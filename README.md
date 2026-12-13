@@ -19,15 +19,21 @@
 
 轻笺是参考 Notion 页面与内容块体验的笔记工具。笔记保存在自己的设备中，可关联 Gitee、GitHub、GitLab 或其他兼容的 HTTPS 远程仓库，不依赖强制云服务。每个工作区对应一个独立仓库，可以同时管理个人、工作和专题笔记。
 
-桌面、安卓与苹果移动端共用网页界面和 Rust 核心。默认简体中文，提供繁体中文设置，并保留可扩展的国际化字典。当前正式公开版为 **0.0.6**，源码及新测试构建为 **0.0.7**，尚未正式发布。
+桌面、安卓与苹果移动端共用网页界面和 Rust 核心。默认简体中文，提供繁体中文设置，并保留可扩展的国际化字典。当前正式公开版为 [**0.0.8**](docs/发布说明/0.0.8.md)，包含思维导图、知识图谱与自由节点图。主分支中的剪贴板插件等新功能尚未随正式版发布。
+
+## 随贴 · 独立的 Mac 剪贴板
+
+在任意应用按 **⇧⌘V**，选取文字、图片、视频或文件。授权辅助功能后，按回车可直接粘贴到支持相应内容的应用。自动记录默认关闭，历史保存在本机，保留时限可调。随贴可独立运行，与轻笺插件分别保存历史。
+
+[功能与截图](https://a602017206.github.io/qingjian/#suitie) · [随贴源码和安装说明](suitie/README.md) · [macOS 测试构建](https://github.com/a602017206/qingjian/actions/workflows/suitie.yml)
 
 ## 下载与安装
 
 | 平台 | 最新版下载 | 最新版下载量 |
 | --- | --- | --- |
 | 微软桌面六十四位 | [安装程序](https://github.com/a602017206/qingjian/releases/latest/download/qingjian-windows-x64.exe) | ![下载](https://img.shields.io/github/downloads/a602017206/qingjian/latest/qingjian-windows-x64.exe?label=下载) |
-| 苹果桌面自研处理器 | [应用与首次打开说明](https://github.com/a602017206/qingjian/releases/latest/download/qingjian-macos-arm64.zip) | ![下载](https://img.shields.io/github/downloads/a602017206/qingjian/latest/qingjian-macos-arm64.zip?label=下载) |
-| 苹果桌面英特尔处理器 | [应用与首次打开说明](https://github.com/a602017206/qingjian/releases/latest/download/qingjian-macos-x64.zip) | ![下载](https://img.shields.io/github/downloads/a602017206/qingjian/latest/qingjian-macos-x64.zip?label=下载) |
+| 苹果桌面自研处理器 | [应用与首次打开说明](https://github.com/a602017206/qingjian/releases/latest/download/qingjian-macos-arm64.zip) | ![下载](https://img.shields.io/github/downloads/a602017206/qingjian/latest/qingjian-macos-arm64.zip?label=压缩包) |
+| 苹果桌面英特尔处理器 | [应用与首次打开说明](https://github.com/a602017206/qingjian/releases/latest/download/qingjian-macos-x64.zip) | ![下载](https://img.shields.io/github/downloads/a602017206/qingjian/latest/qingjian-macos-x64.zip?label=压缩包) |
 | Linux 桌面六十四位 | [安装包](https://github.com/a602017206/qingjian/releases/latest/download/qingjian-linux-x64.deb) · [便携包](https://github.com/a602017206/qingjian/releases/latest/download/qingjian-linux-x64.AppImage) | ![下载](https://img.shields.io/github/downloads/a602017206/qingjian/latest/qingjian-linux-x64.deb?label=安装包) ![下载](https://img.shields.io/github/downloads/a602017206/qingjian/latest/qingjian-linux-x64.AppImage?label=便携包) |
 | 安卓六十四位 | [固定签名安装包](https://github.com/a602017206/qingjian/releases/latest/download/qingjian-android-arm64.apk) | ![下载](https://img.shields.io/github/downloads/a602017206/qingjian/latest/qingjian-android-arm64.apk?label=下载) |
 | 苹果手机真机，自行签名 | [未签名包](https://github.com/a602017206/qingjian/releases/latest/download/qingjian-ios-unsigned-arm64.ipa) | ![下载](https://img.shields.io/github/downloads/a602017206/qingjian/latest/qingjian-ios-unsigned-arm64.ipa?label=下载) |
@@ -41,7 +47,7 @@
 
 ### 首次打开
 
-- 苹果桌面：解压后将应用拖入“应用程序”。若首次被系统拦截，先尝试打开，再进入「系统设置 → 隐私与安全性 → 仍要打开」。包内有中文说明，无需执行终端命令。应用使用免费临时签名，尚未经过苹果开发者签名与公证。
+- 苹果桌面：磁盘映像打开后把应用拖入“应用程序”，压缩包需先解压再拖入。若首次被系统拦截，先尝试打开，再进入「系统设置 → 隐私与安全性 → 仍要打开」。包内有中文说明，无需执行终端命令。应用使用免费临时签名，尚未经过苹果开发者签名与公证。
 - 微软桌面：运行安装程序。当前未购买代码签名证书，系统可能显示未知发行者；先确认下载来源及所用版本。应用依赖系统网页运行组件，安装程序会处理相关依赖。
 - Linux 桌面：按自己的发行版选择安装包或便携包。便携包需要执行权限，系统依赖与兼容边界见[构建与发布](docs/构建与发布.md)。
 - 安卓：允许从所选下载来源安装应用后安装。正式发布包使用固定自签名密钥，不需要购买证书；后续同签名版本可覆盖升级。安装到不同处理器或受限制设备前，请确认兼容性。
@@ -68,6 +74,10 @@
 版本标签需要先通过全部构建和启动测试、完成正式发布，客户端才会提示。不会静默安装、降级，也不会给未知架构下载其他平台文件；下载由系统浏览器处理。苹果手机仍需自行重新签名，不能直接安装未签名文件。
 
 **`0.0.1` 没有更新检查入口，需要先手动安装一次新版。** 安卓升级继续使用同一签名，不要先卸载以免清除本地数据。浏览器预览无法可靠获取实际客户端架构，需要手动选择下载平台。
+
+## 插件与剪贴板（测试构建）
+
+从侧栏打开剪贴板，在笔记中插入剪贴，或以独立窗口和独立程序运行。自动记录默认关闭，历史仅保留在本机。「设置 → 插件」提供内置工具开关和本地 JSON 文字命令包安装。测试构建同时增加我的待办、正文目录和数据库图表。详见[插件与剪贴板](docs/插件与剪贴板.md)。
 
 ## 功能
 

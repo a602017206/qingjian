@@ -63,12 +63,10 @@ function setPreview(value, focus = false) {
     if (selected && focus) button.focus();
   }
   const size = { editor: [1600, 1100], database: [1440, 1050], mobile: [390, 844] }[preview];
-  for (const img of [screenshot, dialogScreenshot]) {
-    img.src = new URL(`./assets/${preview}.webp`, import.meta.url).href;
-    img.width = size[0]; img.height = size[1];
-    img.dataset.i18nAlt = `preview.alt.${preview}`;
-    img.alt = t(`preview.alt.${preview}`);
-  }
+  screenshot.src = new URL(`./assets/${preview}.webp`, import.meta.url).href;
+  screenshot.width = size[0]; screenshot.height = size[1];
+  screenshot.dataset.i18nAlt = `preview.alt.${preview}`;
+  screenshot.alt = t(screenshot.dataset.i18nAlt);
   const caption = document.querySelector('#preview-caption');
   caption.dataset.i18n = `preview.caption.${preview}`;
   caption.textContent = t(caption.dataset.i18n);
@@ -126,7 +124,23 @@ menuToggle.addEventListener('click', () => {
 for (const anchor of mobileNav.querySelectorAll('a')) anchor.addEventListener('click', () => closeMenu());
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && !mobileNav.hidden) closeMenu({ focus: true }); });
 matchMedia('(min-width: 801px)').addEventListener('change', event => { if (event.matches) closeMenu(); });
-document.querySelector('#screenshot-open').addEventListener('click', () => { dialog.showModal(); document.body.classList.add('dialog-open'); });
+function openScreenshot(src, altKey) {
+  dialogScreenshot.src = src;
+  dialogScreenshot.dataset.i18nAlt = altKey;
+  dialogScreenshot.alt = t(altKey);
+  dialogScreenshot.removeAttribute('width');
+  dialogScreenshot.removeAttribute('height');
+  dialog.showModal();
+  document.body.classList.add('dialog-open');
+}
+document.querySelector('#screenshot-open').addEventListener('click', () => openScreenshot(screenshot.src, screenshot.dataset.i18nAlt));
+for (const link of document.querySelectorAll('[data-zoom]')) {
+  link.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !dialog.showModal) return;
+    event.preventDefault();
+    openScreenshot(link.href, link.dataset.zoom || link.querySelector('img').dataset.i18nAlt);
+  });
+}
 document.querySelector('#screenshot-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('close', () => document.body.classList.remove('dialog-open'));
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
