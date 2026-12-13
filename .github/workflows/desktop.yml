@@ -74,9 +74,14 @@ jobs:
       - name: 苹果临时签名、完整性校验与中文分发说明
         if: runner.os == 'macOS'
         run: npm run desktop:package:macos -- --app target/${{ matrix.target }}/release/bundle/macos/轻笺.app --output artifacts/${{ matrix.platform }}
+      - name: 确认苹果安装包格式
+        if: runner.os == 'macOS'
+        run: |
+          test -s 'artifacts/${{ matrix.platform }}/轻笺-苹果桌面.zip'
+          test -s 'artifacts/${{ matrix.platform }}/轻笺-苹果桌面.dmg'
       - name: 整理苹果发布文件
         if: runner.os == 'macOS'
-        run: node scripts/release.mjs collect ${{ matrix.platform }} artifacts/${{ matrix.platform }}/轻笺-苹果桌面.zip
+        run: node scripts/release.mjs collect ${{ matrix.platform }} artifacts/${{ matrix.platform }}
       - name: 整理其他桌面发布文件
         if: runner.os != 'macOS'
         run: node scripts/release.mjs collect ${{ matrix.platform }} target/${{ matrix.target }}/release/bundle

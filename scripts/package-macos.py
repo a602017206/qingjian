@@ -14,13 +14,15 @@ import zipfile
 
 APP_NAME = '轻笺.app'
 ARCHIVE_NAME = '轻笺-苹果桌面.zip'
+DISK_NAME = '轻笺-苹果桌面.dmg'
 NOTES_NAME = '首次打开说明.txt'
 IDENTIFIER = 'com.qingjian.notebook'
+APPLICATIONS_LINK = 'Applications'
 OPENING_GUIDE = '''轻笺：首次打开说明
 
 一、安装与首次打开
 
-请先解压整个压缩包，将“轻笺”拖入“应用程序”文件夹，再双击打开。
+请先解压压缩包或打开磁盘映像，将“轻笺”拖入“应用程序”文件夹，再双击打开。
 如果系统提示无法验证开发者或无法检查是否包含恶意软件，请确认文件来自可信任的发送者，关闭提示，然后：
 
 1. 打开“系统设置”。
@@ -135,7 +137,57 @@ def publish(staging, output, names):
         raise
 
 
-def package_app(source, output, runner=subprocess.run):
+def disk_layout(app, notes):
+    """构建磁盘映像根目录内容：应用、首次打开说明与应用程序替身。"""
+    layout = {}
+    for name, entry in inventory(app).items():
+        layout[APP_NAME + '/' + name] = entry
+    layout[NOTES_NAME] = (notes.stat().st_mode, notes.read_bytes())
+    return layout
+
+
+def write_disk_image(image, staging, app, notes, runner=subprocess.run):
+    """用 hdiutil 生成只读压缩磁盘映像，并校验其中的文件集合与权限。"""
+    root = staging / '.dmg-root'
+    root.mkdir()
+    shutil.copytree(app, root / APP_NAME, symlinks=True)
+    shutil.copy2(notes, root / NOTES_NAME)
+    (root / APPLICATIONS_LINK).symlink_to('/Applications')
+    runner(['hdiutil','create','-volname','轻笺','-fs','HFS+','-format','UDZO','-srcfolder',str(root),'-quiet',str(image)], check=True)
+    if not image.is_file() or image.stat().st_size == 0:
+        raise ValueError('磁盘映像生成失败：文件不存在或为空')
+    expected = disk_layout(app, notes)
+    with tempfile.TemporaryDirectory(prefix='.dmg-verify-', dir=staging) as temporary:
+        mount = Path(temporary) / 'mount'
+        mount.mkdir()
+        runner(['hdiutil','attach','-readonly','-nobrowse','-mountpoint',str(mount),str(image)], check=True)
+        try:
+            actual = {}
+            for path in sorted(mount.rglob('*')):
+                relative = path.relative_to(mount).as_posix()
+                if relative == APPLICATIONS_LINK or path.is_dir():
+                    continue
+                if path.is_symlink():
+                    actual[relative] = (path.lstat().st_mode, os.readlink(path).encode('utf-8'))
+                elif path.is_file():
+                    actual[relative] = (path.lstat().st_mode, path.read_bytes())
+                else:
+                    raise ValueError('磁盘映像包含不支持的文件类型')
+            if set(actual) != set(expected):
+                raise ValueError('磁盘映像校验失败：文件集合不一致')
+            for name, (mode, data) in expected.items():
+                if actual[name][1] != data:
+                    raise ValueError('磁盘映像校验失败：文件内容不一致')
+                if actual[name][0] != mode:
+                    raise ValueError('磁盘映像校验失败：执行权限不一致')
+            if not (mount / APPLICATIONS_LINK).is_symlink():
+                raise ValueError('磁盘映像缺少应用程序替身')
+        finally:
+            runner(['hdiutil','detach',str(mount)], check=True)
+    return image
+
+
+def package_app(source, output, runner=subprocess.run, disk=True):
     source, output = Path(source).resolve(), Path(output).resolve()
     validate_app(source)
     if output == source or output.is_relative_to(source):
@@ -157,21 +209,32 @@ def package_app(source, output, runner=subprocess.run):
         verify_archive(archive, app, notes)
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         (staging / (ARCHIVE_NAME + '.sha256')).write_text(digest + '  ' + ARCHIVE_NAME + '\n', encoding='utf-8')
-        publish(staging, output, [APP_NAME, NOTES_NAME, ARCHIVE_NAME, ARCHIVE_NAME + '.sha256'])
-    return output / ARCHIVE_NAME
+        names = [APP_NAME, NOTES_NAME, ARCHIVE_NAME, ARCHIVE_NAME + '.sha256']
+        image = staging / DISK_NAME
+        if disk:
+            write_disk_image(image, staging, app, notes, runner)
+            disk_digest = hashlib.sha256(image.read_bytes()).hexdigest()
+            (staging / (DISK_NAME + '.sha256')).write_text(disk_digest + '  ' + DISK_NAME + '\n', encoding='utf-8')
+            names += [DISK_NAME, DISK_NAME + '.sha256']
+        publish(staging, output, names)
+    return output / ARCHIVE_NAME, (output / DISK_NAME if disk else None)
 
 
 def main():
     parser = argparse.ArgumentParser(description='生成带中文首次打开说明的苹果桌面分发包')
     parser.add_argument('--app', default='target/release/bundle/macos/' + APP_NAME)
     parser.add_argument('--output', default='artifacts')
+    parser.add_argument('--no-dmg', action='store_true', help='只生成压缩包，不生成磁盘映像')
     args = parser.parse_args()
     if sys.platform != 'darwin':
         parser.error('苹果签名与分发打包必须在苹果桌面系统执行')
-    archive = package_app(args.app, args.output)
+    archive, image = package_app(args.app, args.output, disk=not args.no_dmg)
     print('临时签名、应用复制、压缩内容、中文路径与执行权限校验通过')
     print('首次打开中文说明已随包分发：' + str(archive))
     print('压缩包大小：' + str(archive.stat().st_size) + ' 字节')
+    if image is not None:
+        print('磁盘映像内容与执行权限校验通过：' + str(image))
+        print('磁盘映像大小：' + str(image.stat().st_size) + ' 字节')
 
 
 if __name__ == '__main__':

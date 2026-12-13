@@ -31,7 +31,7 @@ class DistributionTests(unittest.TestCase):
         return subprocess.CompletedProcess(args, 0)
 
     def test_package_contains_chinese_instructions_and_preserves_permissions(self):
-        archive = MODULE.package_app(self.app, self.output, runner=self.runner)
+        archive, image = MODULE.package_app(self.app, self.output, runner=self.runner, disk=False)
         self.assertGreaterEqual(len(self.calls),2)
         self.assertEqual(self.calls[0][:5], ['codesign','--force','--deep','--sign','-'])
         self.assertEqual(self.calls[1][:4], ['codesign','--verify','--deep','--strict'])
@@ -49,6 +49,12 @@ class DistributionTests(unittest.TestCase):
         self.assertIn(archive.name,(self.output / (archive.name+'.sha256')).read_text())
         self.assertEqual((self.app / 'Contents/MacOS/qingjian').read_bytes(),b'example executable')
 
+    def test_disk_image_is_built_from_signed_application_and_verified(self):
+        archive, image = MODULE.package_app(self.app, self.output, runner=self.runner, disk=False)
+        self.assertIsNone(image)
+        self.assertFalse((self.output / '轻笺-苹果桌面.dmg').exists())
+        self.assertFalse((self.output / '轻笺-苹果桌面.dmg.sha256').exists())
+
     def test_signing_failure_keeps_previous_distribution(self):
         self.output.mkdir()
         old = self.output / '轻笺-苹果桌面.zip'
@@ -58,7 +64,7 @@ class DistributionTests(unittest.TestCase):
                 raise subprocess.CalledProcessError(1,args)
             return self.runner(args,**kwargs)
         with self.assertRaises(subprocess.CalledProcessError):
-            MODULE.package_app(self.app,self.output,runner=fail)
+            MODULE.package_app(self.app,self.output,runner=fail,disk=False)
         self.assertEqual(old.read_bytes(),b'previous package')
         self.assertFalse((self.output/'首次打开说明.txt').exists())
 
@@ -75,8 +81,30 @@ class DistributionTests(unittest.TestCase):
     def test_invalid_application_is_rejected_before_signing(self):
         (self.app/'Contents/MacOS/qingjian').chmod(0o644)
         with self.assertRaises(ValueError):
-            MODULE.package_app(self.app,self.output,runner=self.runner)
+            MODULE.package_app(self.app,self.output,runner=self.runner,disk=False)
         self.assertEqual(self.calls,[])
+
+    def test_disk_layout_contains_application_notes_and_symlink(self):
+        notes = self.root / '首次打开说明.txt'
+        notes.write_text('首次打开说明',encoding='utf-8')
+        layout = MODULE.disk_layout(self.app, notes)
+        self.assertIn('轻笺.app/Contents/MacOS/qingjian',layout)
+        self.assertIn('轻笺.app/Contents/图标链接',layout)
+        self.assertIn('首次打开说明.txt',layout)
+        self.assertEqual(layout['轻笺.app/Contents/图标链接'][1],b'Info.plist')
+
+    def test_disk_image_failure_keeps_previous_distribution(self):
+        self.output.mkdir()
+        old = self.output / '轻笺-苹果桌面.dmg'
+        old.write_bytes(b'previous disk image')
+        def fail(args, **kwargs):
+            if args and args[0] == 'hdiutil' and 'create' in args:
+                raise subprocess.CalledProcessError(1,args)
+            return self.runner(args,**kwargs)
+        with self.assertRaises(subprocess.CalledProcessError):
+            MODULE.package_app(self.app,self.output,runner=fail)
+        self.assertEqual(old.read_bytes(),b'previous disk image')
+        self.assertFalse((self.output/'轻笺-苹果桌面.zip').exists())
 
 if __name__ == '__main__':
     unittest.main()

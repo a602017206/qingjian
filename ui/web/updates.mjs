@@ -3,8 +3,8 @@ export const releasesURL=`https://github.com/${releaseRepository}/releases`;
 const versionParts=value=>{const match=/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[0-9A-Za-z.-]+)?$/.exec(value);if(!match||value.length>128)throw new Error('updateInvalid');return match.slice(1,4).map(BigInt);};
 export function compareVersions(a,b){const x=versionParts(a),y=versionParts(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i]?1:-1;return 0;}
 function platformFiles({os,arch,simulator}){
- if(arch==='aarch64'){if(os==='android')return ['qingjian-android-arm64.apk'];if(os==='macos')return ['qingjian-macos-arm64.zip'];if(os==='ios')return [simulator?'qingjian-ios-simulator-arm64.zip':'qingjian-ios-unsigned-arm64.ipa'];}
- if(arch==='x86_64'){if(os==='windows')return ['qingjian-windows-x64.exe'];if(os==='macos')return ['qingjian-macos-x64.zip'];if(os==='linux')return ['qingjian-linux-x64.AppImage','qingjian-linux-x64.deb'];}
+ if(arch==='aarch64'){if(os==='android')return ['qingjian-android-arm64.apk'];if(os==='macos')return ['qingjian-macos-arm64.dmg','qingjian-macos-arm64.zip'];if(os==='ios')return [simulator?'qingjian-ios-simulator-arm64.zip':'qingjian-ios-unsigned-arm64.ipa'];}
+ if(arch==='x86_64'){if(os==='windows')return ['qingjian-windows-x64.exe'];if(os==='macos')return ['qingjian-macos-x64.dmg','qingjian-macos-x64.zip'];if(os==='linux')return ['qingjian-linux-x64.AppImage','qingjian-linux-x64.deb'];}
  return [];
 }
 export function evaluateRelease(info,release){
