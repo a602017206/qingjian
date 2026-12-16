@@ -148,9 +148,9 @@ struct Preview: View {
                 Text(clip.source)
                 Text(clip.date,style:.date)
                 Spacer()
-                if let deadline = clip.expiration(model.settings) {
+                if model.tab == .history, let deadline = clip.historyExpiration(model.settings) {
                     Text(model.t("expire") + " " + deadline.formatted(date:.abbreviated,time:.shortened))
-                } else { Text(model.t(clip.pinned ? "pinned" : "forever")) }
+                } else { Text(model.t(model.tab == .history ? "forever" : "permanent")) }
             }.foregroundStyle(.secondary)
         }.padding(18)
     }

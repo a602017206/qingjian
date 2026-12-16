@@ -40,7 +40,7 @@ struct Welcome: View {
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
             HStack(spacing:14) {
-                Image(systemName:"clipboard.fill").font(.system(size:34)).foregroundStyle(Color.accentColor.gradient)
+                AppMark(side:56)
                 VStack(alignment:.leading,spacing:5) {
                     Text(t("welcome")).font(.title.bold())
                     if model.keyUnavailable { Text(t("welcomeConflict")).foregroundStyle(.secondary) }

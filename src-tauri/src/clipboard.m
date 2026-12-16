@@ -12,6 +12,7 @@ static EventHotKeyRef stackKey;
 static NSDictionary *nextClip;
 static NSRunningApplication *target;
 static NSTimeInterval targetTime;
+static NSUInteger pasteGeneration;
 static void (*notify)(const char *);
 static NSString *const privateType = @"org.nspasteboard.ConcealedType";
 static NSString *const internalType = @"com.qingjian.clipboard.output";
@@ -156,6 +157,7 @@ static OSStatus onKey(EventHandlerCallRef next, EventRef event, void *context) {
         return noErr;
     }
     target = external ? app : nil;
+    pasteGeneration++;
     targetTime = NSProcessInfo.processInfo.systemUptime;
     notify(key.id == 1 ? (external ? "{\"hotkey\":\"external\"}" : "{\"hotkey\":\"local\"}") :
                          (external ? "{\"hotkey\":\"stack\"}" : "{\"hotkey\":\"localStack\"}"));
@@ -172,6 +174,7 @@ static BOOL shortcuts(BOOL enable) {
     if (!enable) {
         for (int i=0; i<2; i++) if (keys[i]) { UnregisterEventHotKey(keys[i]); keys[i]=NULL; }
         target=nil;
+        pasteGeneration++;
         return YES;
     }
     if (!installHandler()) return NO;
@@ -185,6 +188,29 @@ static BOOL shortcuts(BOOL enable) {
     return YES;
 }
 
+// 切换桌面可能比普通切换窗口慢。仅等待焦点，不重复投递按键。
+static void awaitPasteTarget(NSRunningApplication *app, NSInteger change, NSUInteger generation,
+                             NSTimeInterval deadline, BOOL wasActive) {
+    if (generation!=pasteGeneration) return;
+    NSRunningApplication *front=NSWorkspace.sharedWorkspace.frontmostApplication;
+    BOOL active=app.active && front.processIdentifier==app.processIdentifier;
+    BOOL other=front && front.processIdentifier!=NSProcessInfo.processInfo.processIdentifier &&
+        front.processIdentifier!=app.processIdentifier;
+    if (app.terminated || other || change!=NSPasteboard.generalPasteboard.changeCount ||
+        NSProcessInfo.processInfo.systemUptime>=deadline) {
+        if (notify) notify("{\"error\":\"clipFallback\"}");
+        return;
+    }
+    if (active && wasActive) {
+        if ((!AXIsProcessTrusted() || !postPaste(app.processIdentifier)) && notify)
+            notify("{\"error\":\"clipFallback\"}");
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 40*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+        awaitPasteTarget(app,change,generation,deadline,active);
+    });
+}
+
 // 只对刚才通过快捷键唤出的来源应用发送一次粘贴。权限不足时保留手动复制。
 static BOOL directPaste(void) {
     NSRunningApplication *app = target;
@@ -192,14 +218,11 @@ static BOOL directPaste(void) {
     if (!app || app.terminated || !AXIsProcessTrusted() ||
         NSProcessInfo.processInfo.systemUptime-targetTime>90) return NO;
     if (![app activateWithOptions:0]) return NO;
-    pid_t pid = app.processIdentifier;
     NSInteger change = NSPasteboard.generalPasteboard.changeCount;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 160*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
-        if (!app.active || app.terminated || change!=NSPasteboard.generalPasteboard.changeCount) {
-            if (notify) notify("{\"error\":\"clipFallback\"}");
-            return;
-        }
-        if (!postPaste(pid) && notify) notify("{\"error\":\"clipFallback\"}");
+    NSUInteger generation=++pasteGeneration;
+    NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+1.2;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+        awaitPasteTarget(app,change,generation,deadline,NO);
     });
     return YES;
 }

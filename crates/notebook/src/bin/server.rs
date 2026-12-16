@@ -80,6 +80,7 @@ fn main() {
             Some("css") => "text/css; charset=utf-8",
             Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
             Some("svg") => "image/svg+xml",
+            Some("png") => "image/png",
             _ => "application/octet-stream",
         };
         match fs::read(&file) {

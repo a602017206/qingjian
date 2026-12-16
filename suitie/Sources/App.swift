@@ -5,7 +5,25 @@ import Carbon.HIToolbox
 
 final class ShelfPanel: NSPanel {
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeMain: Bool { false }
+    // 面板在目标应用的空间内接收按键，不把当前桌面切换到随贴。
+    static let spaces:NSWindow.CollectionBehavior = [.canJoinAllSpaces,.canJoinAllApplications,.fullScreenAuxiliary,.transient,.ignoresCycle]
+}
+
+// 只重试焦点检查，绝不重复发送按键。等待两次连续的前台确认。
+struct PasteGate {
+    enum Decision { case wait, send, cancel }
+    private var ready = false
+    private var finished = false
+    mutating func check(elapsed:TimeInterval, active:Bool, unsafe:Bool) -> Decision {
+        guard !finished, !unsafe, elapsed < 1.2 else {
+            finished = true
+            return .cancel
+        }
+        if active && ready { finished = true; return .send }
+        ready = active
+        return .wait
+    }
 }
 
 final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -19,6 +37,8 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     private var status: NSStatusItem!
     private var target: NSRunningApplication?
+    private var targetWindow: AXUIElement?
+    private var previousApp: (app:NSRunningApplication,time:TimeInterval)?
     private var key: EventHotKeyRef?
     private var keyIndex = -1
     private var handler: EventHandlerRef?
@@ -41,16 +61,16 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         panel = ShelfPanel(contentRect:NSRect(x:0,y:0,width:940,height:380),
-                           styleMask:[.borderless,.fullSizeContentView],backing:.buffered,defer:false)
+                           styleMask:[.borderless,.fullSizeContentView,.nonactivatingPanel],backing:.buffered,defer:false)
         panel.title = t("name")
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.level = .floating
         panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.transient,.ignoresCycle]
-        panel.isMovableByWindowBackground = true
+        panel.collectionBehavior = ShelfPanel.spaces
+        panel.isFloatingPanel = true
+        panel.isMovableByWindowBackground = false
         panel.delegate = self
         let hosting = NSHostingView(rootView:MainView(model:model).clipShape(RoundedRectangle(cornerRadius:19,style:.continuous)))
         hosting.sizingOptions = []
@@ -99,6 +119,17 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         RunLoop.main.add(cleanup,forMode:.common)
         NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didWakeNotification)
             .receive(on:RunLoop.main).sink { [weak self] _ in self?.model.sweep() }.store(in:&subscriptions)
+        // 点程序坞时系统可能先激活随贴，再发送重新打开事件。
+        // 只保留刚刚离开前台的进程，不读取其他应用的窗口内容。
+        NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didDeactivateApplicationNotification)
+            .sink { [weak self] notification in
+                guard let self else { return }
+                previousApp = nil
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      app.activationPolicy == .regular,
+                      app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+                previousApp = (app,ProcessInfo.processInfo.systemUptime)
+            }.store(in:&subscriptions)
         show()
     }
 
@@ -106,6 +137,15 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         return app
+    }
+    // 仅比较窗口标识，不读取输入框文本或选区。
+    private func focusedWindow(_ app:NSRunningApplication) -> AXUIElement? {
+        let owner = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(owner,0.08)
+        var value:CFTypeRef?
+        guard AXUIElementCopyAttributeValue(owner,kAXFocusedWindowAttribute as CFString,&value) == .success,
+              let value,CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
     }
     private func updateConfiguration() {
         let next = model.settings.shortcut
@@ -117,6 +157,7 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             model.keyUnavailable = code != noErr || handler == nil
             keyIndex = next
         }
+        status.isVisible = model.settings.showsMenuBarIcon
         let button = status.button
         let symbol = model.settings.recording ? "clipboard.fill" : "clipboard"
         button?.image = NSImage(systemSymbolName:symbol,accessibilityDescription:t("name"))
@@ -125,7 +166,9 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.title = t("name")
         let main = NSMenu()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle:t("show"),action:#selector(show),keyEquivalent:"").target = self
         appMenu.addItem(withTitle:t("settings"),action:#selector(openSettings),keyEquivalent:",").target = self
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle:t("quit"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         main.addItem(NSMenuItem())
         main.items[0].submenu = appMenu
@@ -144,24 +187,34 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true else {
             toggle(); return
         }
-        let menu = NSMenu()
-        menu.addItem(withTitle:t("show") + "   " + model.shortcut,action:#selector(show),keyEquivalent:"").target = self
-        if model.settings.introduced {
-            if model.settings.recording {
-                menu.addItem(withTitle:t(model.settings.listening ? "pause" : "resume"),action:#selector(pause),keyEquivalent:"").target = self
-            }
-            menu.addItem(withTitle:t(model.settings.recording ? "stop" : "start"),action:#selector(enable),keyEquivalent:"").target = self
-        }
-        menu.addItem(withTitle:t("settings"),action:#selector(openSettings),keyEquivalent:"").target = self
+        let menu = actionsMenu()
         menu.addItem(.separator())
         menu.addItem(withTitle:t("quit"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         status.menu = menu
         status.button?.performClick(nil)
         status.menu = nil
     }
+    func applicationDockMenu(_ sender:NSApplication) -> NSMenu? {
+        guard model != nil,!closing else { return nil }
+        // 程序坞会提供系统的退出和隐藏命令。
+        return actionsMenu()
+    }
+    private func actionsMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(withTitle:t("show") + "   " + model.shortcut,action:#selector(show),keyEquivalent:"").target = self
+        if model.settings.introduced {
+            menu.addItem(withTitle:t("settings"),action:#selector(openSettings),keyEquivalent:"").target = self
+            menu.addItem(.separator())
+            if model.settings.recording {
+                menu.addItem(withTitle:t(model.settings.listening ? "pause" : "resume"),action:#selector(pause),keyEquivalent:"").target = self
+            }
+            menu.addItem(withTitle:t(model.settings.recording ? "stop" : "start"),action:#selector(enable),keyEquivalent:"").target = self
+        }
+        return menu
+    }
     @objc private func pause() { model.togglePause() }
     @objc private func enable() { model.enable(!model.settings.recording) }
-    @objc private func openSettings() { show(); if model.settings.introduced { model.page = .settings } }
+    @objc private func openSettings() { present(.settings) }
     private func toggle() {
         if panel.isVisible && panel.isKeyWindow { dismiss() } else { show() }
     }
@@ -174,6 +227,7 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let shelf = model.page == .history && model.settings.introduced
         let size: NSSize
         if model.page == .settings { size = NSSize(width:680,height:646) }
+        else if model.page == .board || model.page == .rename { size = NSSize(width:460,height:278) }
         else if model.page == .organize { size = NSSize(width:540,height:338) }
         else if model.page == .compose { size = NSSize(width:690,height:438) }
         else if model.page == .preview { size = NSSize(width:840,height:568) }
@@ -181,50 +235,78 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         else { size = NSSize(width:min(1540,bounds.width-32),height:384) }
         let width = min(bounds.width-20,size.width), height = min(bounds.height-24,size.height)
         let rect = NSRect(x:bounds.midX-width/2,y:shelf ? bounds.minY+12 : bounds.midY-height/2,width:width,height:height)
-        panel.level = shelf || model.page == .preview || model.page == .compose ? .floating : .normal
+        // 设置和剪贴板共用面板。仅降低层级不会清除跨桌面和全屏辅助行为。
+        if model.page == .settings {
+            panel.isFloatingPanel = false
+            panel.level = .normal
+            panel.collectionBehavior = [.managed,.participatesInCycle,.fullScreenNone]
+        } else {
+            panel.isFloatingPanel = true
+            panel.level = .floating
+            panel.collectionBehavior = ShelfPanel.spaces
+        }
         panel.setFrame(rect.integral,display:true)
     }
-    @objc private func show() {
+    @objc private func show() { present(.history) }
+    private func present(_ page:Page) {
         guard model != nil,!closing else { return }
-        if let app = frontmost() {
+        var source = frontmost()
+        if source == nil,NSApp.isActive,!panel.isVisible,let previousApp,
+           ProcessInfo.processInfo.systemUptime - previousApp.time < 1,!previousApp.app.isTerminated {
+            source = previousApp.app
+        }
+        previousApp = nil
+        if let app = source {
             target = app
+            targetWindow = model.monitor.board.name == .general && model.settings.direct && AXIsProcessTrusted()
+                ? focusedWindow(app) : nil
             if model.settings.listening { model.tick(source:app.localizedName ?? "",bundle:app.bundleIdentifier ?? "") }
         }
         returnToken = UUID()
         model.targetName = target?.localizedName ?? ""
-        model.page = .history
+        model.page = model.settings.introduced ? page : .history
         model.resetFilters()
         model.sweep()
         layout()
-        NSApp.activate(ignoringOtherApps:true)
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(nil)
     }
     private func dismiss(restoreFocus: Bool = true) {
+        model.cancelCardDrag()
         panel.orderOut(nil)
         model.page = .history
         model.deleteIDs = nil
-        if restoreFocus,model.monitor.board.name == .general,let target,!target.isTerminated { target.activate(options:[]) }
+        model.deletingBoard = nil
+        if restoreFocus,model.monitor.board.name == .general,let target,!target.isTerminated,!target.isActive { target.activate(options:[]) }
         self.target = nil
+        targetWindow = nil
         model.targetName = ""
     }
     func applicationDidResignActive(_ notification:Notification) {
         // 离开预览或设置后，之前的输入目标不再可靠，用户仍可手动复制。
         if panel?.isVisible == true {
+            // 让出前台但不关闭设置，保留尚未保存的修改。
+            if model.page == .settings, panel.attachedSheet == nil { panel.orderBack(nil) }
             target = nil
+            targetWindow = nil
             model.targetName = ""
         }
     }
     func windowDidResignKey(_ notification:Notification) {
         DispatchQueue.main.async { [weak self] in
             guard let self, panel.isVisible,!panel.isKeyWindow,!NSApp.isActive,
-                  model.settings.introduced,model.page == .history,model.deleteIDs == nil else { return }
+                  model.settings.introduced,model.page == .history,model.deleteIDs == nil,model.deletingBoard == nil else { return }
             dismiss(restoreFocus:false)
         }
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows:Bool) -> Bool {
-        if model != nil { show() }
-        return true
+        guard model != nil,!closing else { return false }
+        if panel.isVisible {
+            // 重复点击程序坞不丢弃设置草稿、搜索词或编辑内容。
+            layout()
+            panel.makeKeyAndOrderFront(nil)
+        } else { show() }
+        return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
         guard let model,model.pending > 0 else { return .terminateNow }
@@ -241,14 +323,32 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let localKeys { NSEvent.removeMonitor(localKeys) }
     }
 
-    private func handle(_ event:NSEvent) -> Bool {
-        guard panel.isKeyWindow,model.deleteIDs == nil,NSApp.modalWindow == nil,panel.attachedSheet == nil else { return false }
+    func handle(_ event:NSEvent) -> Bool {
+        guard panel.isKeyWindow,model.deleteIDs == nil,model.deletingBoard == nil,NSApp.modalWindow == nil,panel.attachedSheet == nil else { return false }
         let flags = event.modifierFlags.intersection([.command,.control,.option,.shift])
         let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let typing = panel.firstResponder is NSTextView
         if event.keyCode == kVK_Escape { model.back(); return true }
         if flags == .command && chars == "w" { dismiss(); return true }
         guard model.settings.introduced,model.page == .history || model.page == .preview else { return false }
+        if !typing && (event.keyCode == kVK_Delete || event.keyCode == kVK_ForwardDelete) &&
+           (flags.isEmpty || flags == .command) {
+            if !event.isARepeat { model.remove(Set(model.selected.map(\.id))) }
+            return true
+        }
+        if model.page == .history {
+            if flags == [.command,.shift] && event.keyCode == kVK_ANSI_N { model.editBoard(); return true }
+            if !typing && flags == .command {
+                switch Int(event.keyCode) {
+                case kVK_LeftArrow: model.cycle(-1); return true
+                case kVK_RightArrow: model.cycle(1); return true
+                default: break
+                }
+                if chars == "r",model.selected.count == 1 { model.startAction(.rename,model.selected); return true }
+            }
+            if flags == .shift && event.keyCode == kVK_Return && !model.selected.isEmpty &&
+                model.selected.allSatisfy({ !$0.text.isEmpty }) { model.use(plain:true); return true }
+        }
         if flags == .command && chars == "f" { model.page = .history; model.searchToken += 1; return true }
         if flags == .command,let i = Int(chars),(1...9).contains(i),model.visible.count >= i {
             model.use([model.visible[i-1]]); return true
@@ -262,10 +362,6 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if flags == [.shift,.command] && chars == "c" { model.use(plain:true,direct:false); return true }
         if flags == .command && chars == "p" { model.togglePin(model.selected); return true }
-        if flags == .command && event.keyCode == kVK_Delete {
-            if !model.selected.isEmpty { model.deleteIDs = Set(model.selected.map(\.id)) }
-            return true
-        }
         guard flags.isEmpty else { return false }
         switch Int(event.keyCode) {
         case kVK_LeftArrow: model.move(-1)
@@ -303,18 +399,35 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // 只在用户选中项目并明确执行粘贴后投递。切换目标或粘贴板发生变化就放弃按键。
     private func output(_ direct:Bool,change:Int) {
         let recipient = target
+        let window = targetWindow
         let token = UUID()
         returnToken = token
         dismiss()
         model.message = ""
-        guard direct,model.monitor.board.name == .general,let app = recipient,!app.isTerminated,AXIsProcessTrusted() else {
-            toast(direct ? "manualPaste" : "copied")
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline:.now()+0.18) { [weak self] in
-            guard let self,returnToken == token else { return }
+        guard direct,model.monitor.board.name == .general else { toast("copied"); return }
+        guard let app = recipient,!app.isTerminated else { toast("missingTarget"); return }
+        guard AXIsProcessTrusted() else { toast("missingAccess"); return }
+        let start = ProcessInfo.processInfo.systemUptime
+        var gate = PasteGate()
+        func checkFocus() {
+            guard returnToken == token,!panel.isVisible,!closing else { return }
             guard model.monitor.board.changeCount == change else { toast("changed"); return }
-            guard !app.isTerminated,app.isActive,frontmost()?.processIdentifier == app.processIdentifier,
+            let front = frontmost()
+            let active = app.isActive && front?.processIdentifier == app.processIdentifier
+            let current = active && window != nil ? focusedWindow(app) : nil
+            let changedWindow = current != nil && window != nil && !CFEqual(current,window)
+            let differentApp = front != nil && front?.processIdentifier != app.processIdentifier
+            switch gate.check(elapsed:ProcessInfo.processInfo.systemUptime-start,
+                              active:active && (window == nil || current != nil),
+                              unsafe:app.isTerminated || differentApp || changedWindow) {
+            case .wait:
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.04) { checkFocus() }
+                return
+            case .cancel: toast("noPaste"); return
+            case .send: break
+            }
+            guard AXIsProcessTrusted(),model.monitor.board.changeCount == change,
+                  app.isActive,frontmost()?.processIdentifier == app.processIdentifier,
                   let press = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(kVK_ANSI_V),keyDown:true),
                   let release = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(kVK_ANSI_V),keyDown:false)
             else { toast("noPaste"); return }
@@ -323,6 +436,7 @@ final class SuitieDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             press.postToPid(app.processIdentifier)
             release.postToPid(app.processIdentifier)
         }
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.06) { checkFocus() }
     }
 }
 
@@ -337,7 +451,7 @@ struct Suitie {
             return try Model(root:root,board:.general)
         }
         app.delegate = delegate
-        app.setActivationPolicy(.accessory)
+        app.setActivationPolicy(.regular)
         withExtendedLifetime(delegate) { app.run() }
     }
 }

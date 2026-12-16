@@ -19,6 +19,7 @@ while child.isRunning && Date() < limit {
     if let app = NSRunningApplication(processIdentifier:child.processIdentifier),
        app.bundleIdentifier == "app.suitie.clipboard",app.isFinishedLaunching,
        FileManager.default.fileExists(atPath:root.path) {
+        precondition(app.activationPolicy == .regular, "随贴必须显示在程序坞中")
         ready = true
         RunLoop.current.run(until:Date().addingTimeInterval(0.6))
         _ = app.terminate()

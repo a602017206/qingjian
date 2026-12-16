@@ -1,21 +1,34 @@
 import SwiftUI
 
+struct AppMark: View {
+    let side: CGFloat
+    var body: some View {
+        Image(nsImage:NSApp.applicationIconImage).resizable().scaledToFit()
+            .frame(width:side,height:side).accessibilityHidden(true)
+    }
+}
+
 struct MainView: View {
     @ObservedObject var model: Model
     var body: some View {
         ZStack {
             Color(nsColor:.windowBackgroundColor)
             if model.page == .settings { Preferences(model:model) }
+            else if model.page == .board || model.page == .rename { BoardEditor(model:model) }
             else if model.page == .organize { Organize(model:model,clips:model.actionClips) }
             else if model.page == .compose { Compose(model:model,clips:model.actionClips) }
             else if !model.settings.introduced { Welcome(model:model) }
             else if model.page == .preview,let clip = model.selected.first { Preview(model:model,clip:clip) }
             else { Shelf(model:model) }
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
-        .alert(model.t("confirm"),isPresented:Binding(get:{model.deleteIDs != nil},set:{if !$0 { model.deleteIDs = nil }})) {
-            Button(model.t("remove"),role:.destructive) { if let ids = model.deleteIDs { model.remove(ids) } }
+        .alert(model.t("clearConfirm"),isPresented:Binding(get:{model.deleteIDs != nil},set:{if !$0 { model.deleteIDs = nil }})) {
+            Button(model.t("remove"),role:.destructive) { if let ids = model.deleteIDs { model.remove(ids,from:.history) } }
             Button(model.t("cancel"),role:.cancel) {}
         } message:{ Text(model.t("removeWarning")) }
+        .alert(model.t("deleteBoard"),isPresented:Binding(get:{ model.deletingBoard != nil },set:{ if !$0 { model.deletingBoard = nil } }),presenting:model.deletingBoard) { board in
+            Button(model.t("deleteBoard"),role:.destructive) { model.deleteBoard(board.id) }
+            Button(model.t("cancel"),role:.cancel) {}
+        } message: { board in Text(board.name + "\n" + model.t("deleteBoardHint")) }
     }
 
 }
@@ -36,15 +49,17 @@ struct Shelf: View {
     }
     @ViewBuilder var bar: some View {
         HStack(spacing:12) {
-            HStack(spacing:7) {
-                Image(systemName:"clipboard.fill").foregroundStyle(Color.accentColor)
-                Text(t("name")).font(.title3.bold())
-            }
+            AppMark(side:31).help(t("name"))
+            HStack(spacing:6) {
+                Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
+                TextField(t("searchShort"),text:$model.query).help(t("search")).textFieldStyle(.plain).focused($focused)
+                    .onSubmit { model.use() }
+                if !model.query.isEmpty { icon("xmark.circle.fill","cancel") { model.query = "" } }
+            }.padding(.horizontal,10).frame(minWidth:105,idealWidth:185,maxWidth:205,minHeight:30)
+                .background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:9))
+            BoardStrip(model:model).frame(minWidth:105).layoutPriority(1)
+            Spacer(minLength:0)
             Divider().frame(height:18)
-            Picker("",selection:$model.pinnedOnly) {
-                Text(t("all")).tag(false)
-                Text(t("pinned")).tag(true)
-            }.labelsHidden().pickerStyle(.segmented).frame(width:116)
             if model.pinnedOnly && !model.groups.isEmpty {
                 Picker("",selection:$model.group) {
                     Text(t("groups")).tag(nil as String?)
@@ -57,14 +72,6 @@ struct Shelf: View {
                     Label(t(kind.rawValue),systemImage:kind.symbol).tag(kind as Kind?)
                 }
             }.labelsHidden().frame(width:112)
-            HStack(spacing:6) {
-                Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-                TextField(t("search"),text:$model.query).textFieldStyle(.plain).focused($focused)
-                    .onSubmit { model.use() }
-                if !model.query.isEmpty { icon("xmark.circle.fill","cancel") { model.query = "" } }
-            }.padding(.horizontal,10).frame(minWidth:100,maxWidth:330,minHeight:30)
-                .background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:9))
-            Spacer(minLength:0)
             if model.pending > 0 { ProgressView().controlSize(.small).help(t("loading")) }
             icon("plus.square.on.square","manual") { model.onManual?() }
             Menu {
@@ -73,8 +80,8 @@ struct Shelf: View {
                     Button(t(model.settings.listening ? "pause" : "resume")) { model.togglePause() }
                 }
                 Divider()
-                Button(t("clear"),role:.destructive) { model.deleteIDs = Set(model.state.clips.filter{!$0.pinned}.map(\.id)) }
-                    .disabled(!model.state.clips.contains{!$0.pinned})
+                Button(t("clear"),role:.destructive) { model.deleteIDs = Set(model.state.clips.filter{!$0.protected && $0.inHistory}.map(\.id)) }
+                    .disabled(!model.state.clips.contains{!$0.protected && $0.inHistory})
                 Button(t("quit")) { model.onQuit?() }
             } label: {
                 HStack(spacing:6) {
@@ -94,11 +101,18 @@ struct Shelf: View {
             bar
             if list.isEmpty {
                 VStack(spacing:10) {
+                    if let board = model.currentBoard {
+                        Image(systemName:"tag.fill").font(.system(size:33)).foregroundStyle(board.tint)
+                        Text(board.name).font(.headline).lineLimit(1)
+                        Text(t(model.query.isEmpty && model.filter == nil ? "emptyBoard" : "nothing")).foregroundStyle(.secondary)
+                        Button(t("clipboardTab")) { model.resetFilters() }
+                    } else {
                     Image(systemName:model.pinnedOnly ? "pin" : "square.stack.3d.up")
                         .font(.system(size:34)).foregroundStyle(.secondary)
                     Text(t(model.state.clips.isEmpty ? "empty" : "nothing")).font(.headline)
                     Text(t(model.pinnedOnly ? "emptyPins" : (model.settings.listening ? "emptyInfo" : "readHint"))).foregroundStyle(.secondary)
                     Button(t("manual")) { model.onManual?() }
+                    }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
                 ScrollViewReader { proxy in
@@ -136,14 +150,22 @@ struct Shelf: View {
                     if model.settings.direct && !model.targetName.isEmpty && AXIsProcessTrusted() {
                         Button(t("send") + " " + model.targetName) { model.use() }.lineLimit(1).buttonStyle(.borderedProminent)
                         icon("doc.on.doc","use") { model.use(direct:false) }
-                    } else { Button(t("use")) { model.use(direct:false) }.buttonStyle(.borderedProminent) }
+                    } else {
+                        if !model.settings.direct || !AXIsProcessTrusted() {
+                            Button(t(model.settings.direct ? "grantDirect" : "enableDirect")) { model.page = .settings }
+                                .buttonStyle(.link).help(t("accessHint"))
+                        } else {
+                            Text(t("noTargetHint")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Button(t("use")) { model.use(direct:false) }.buttonStyle(.borderedProminent)
+                    }
                 }
             }.padding(.horizontal,19).frame(height:48)
         }
         .onChange(of:model.searchToken) { _ in focused = true }
         .onChange(of:model.query) { _ in model.selection = [] }
         .onChange(of:model.group) { _ in model.selection = [] }
-        .onChange(of:model.pinnedOnly) { _ in model.selection = [] }
+        .onChange(of:model.tab) { _ in focused = false }
         .onChange(of:model.filter) { _ in model.selection = [] }
     }
 }

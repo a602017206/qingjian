@@ -34,6 +34,14 @@ struct HistoryTests {
         defer { input.releaseGlobally(); output.releaseGlobally() }
         let start = Date(timeIntervalSince1970: 1800000000)
         let store = try History(root: cache)
+        // 旧版设置没有菜单栏开关，升级时保留原入口。
+        let legacy = #"{"introduced":true,"recording":false,"minutes":30,"capacityMB":500,"excluded":"","direct":false,"shortcut":1,"traditional":false}"#
+        var upgraded = try JSONDecoder().decode(Settings.self,from:Data(legacy.utf8))
+        precondition(upgraded.showsMenuBarIcon && !upgraded.direct)
+        upgraded.showsMenuBarIcon = false
+        try store.configure(upgraded,now:start)
+        let savedMenu = try History(root:cache).state.settings
+        precondition(!savedMenu.showsMenuBarIcon && savedMenu.shortcut == 1)
         var config = Settings()
         config.minutes = 5
         try store.configure(config, now: start)
@@ -70,6 +78,33 @@ struct HistoryTests {
         send([plain])
         let blocked = try Reader.snapshot(input, source: "工作钱包", bundle: "other", settings: config)
         precondition(blocked == nil)
+        // 列表规则存精确标识；升级旧数据后保留模糊输入和内置过滤。
+        var pickerConfig = try JSONDecoder().decode(Settings.self,from:JSONEncoder().encode(config))
+        precondition(pickerConfig.selectedExcludedApps.isEmpty && pickerConfig.blocks("工作钱包","other"))
+        pickerConfig.setSelectedExcludedApps(["com.google.Chrome","COM.GOOGLE.CHROME","", " com.example.Other "])
+        precondition(pickerConfig.selectedExcludedApps == ["com.google.chrome","com.example.other"])
+        precondition(pickerConfig.blocks("Google Chrome","COM.GOOGLE.CHROME"))
+        precondition(!pickerConfig.blocks("Google Chrome Beta","com.google.Chrome.beta"))
+        precondition(!pickerConfig.blocks("Google Chrome Canary","com.google.Chrome.canary"))
+        precondition(!pickerConfig.blocks("Google Chrome",""))
+        precondition(pickerConfig.blocks("","com.apple.Passwords") && pickerConfig.blocks("","com.apple.keychainaccess"))
+        let pickerBlocked = try Reader.snapshot(input,source:"Chrome",bundle:"com.google.Chrome",settings:pickerConfig)
+        precondition(pickerBlocked == nil)
+        let pickerAllowed = try Reader.snapshot(input,source:"Chrome Beta",bundle:"com.google.Chrome.beta",settings:pickerConfig)
+        precondition(pickerAllowed != nil)
+        let chromeOrigin = NSPasteboardItem()
+        chromeOrigin.setString("com.google.Chrome",forType:.init("org.nspasteboard.source"))
+        chromeOrigin.setString("按应用过滤",forType:.string)
+        send([chromeOrigin])
+        let markerBlocked = try Reader.snapshot(input,source:"另一个应用",bundle:"com.test",settings:pickerConfig)
+        precondition(markerBlocked == nil)
+        let pickerRoot = root.appendingPathComponent("PickerHistory")
+        try History(root:pickerRoot).configure(pickerConfig,now:start)
+        var reloadedPicker = try History(root:pickerRoot).state.settings
+        precondition(reloadedPicker == pickerConfig && reloadedPicker.excluded == config.excluded)
+        reloadedPicker.setSelectedExcludedApps([])
+        precondition(!reloadedPicker.blocks("Chrome","com.google.Chrome"))
+        precondition(reloadedPicker.blocks("工作钱包","other") && reloadedPicker.blocks("","com.apple.Passwords"))
         let image = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")!
         let pic = NSPasteboardItem()
         pic.setData(image, forType: .png)
@@ -151,6 +186,8 @@ struct HistoryTests {
         precondition(restored.state.clips.count == originalCount)
         try restored.setDeadline([some.id],minutes:1,now:start)
         try restored.expire(now:start.addingTimeInterval(61))
+        precondition(restored.state.clips.first?.pinned == true && restored.state.clips.first?.inHistory == false)
+        try restored.remove([some.id],from:.pinned,now:start.addingTimeInterval(62))
         precondition(restored.state.clips.isEmpty)
         let watcher = Monitor(board:input)
         precondition(!watcher.changed(settings:config))
@@ -220,6 +257,50 @@ struct HistoryTests {
             fatalError("已过期的选择不能覆盖分组")
         } catch ClipError.missing {}
         precondition(revived.state.clips.last?.group == nil)
+        // 新建空标签、重复收藏、历史过期和按标签删除必须互相独立。
+        let location = root.appendingPathComponent("board-test")
+        let boards = try History(root:location)
+        var limits = Settings()
+        limits.minutes = 1
+        limits.capacityMB = 1
+        try boards.configure(limits,now:start)
+        let a = Board(name:"方案",color:0), b = Board(name:"常用",color:2)
+        try boards.saveBoard(a,now:start)
+        try boards.saveBoard(b,now:start)
+        let empty = try History(root:location)
+        precondition(empty.state.version == 2 && empty.state.boards == [a,b])
+        let item = Sample(entries:[.values([("public.png",image)],"")],source:"测试",bundle:"")
+        let savedImage = try boards.insert(item,now:start)
+        let keys:Set<UUID> = [savedImage.id]
+        try boards.add(keys,to:a.id,now:start)
+        try boards.add(keys,to:b.id,now:start)
+        try boards.add(keys,to:b.id,now:start)
+        try boards.setDeadline(keys,minutes:1,now:start)
+        let later = start.addingTimeInterval(90)
+        try boards.expire(now:later)
+        let reopened = try History(root:location)
+        let keep = reopened.state.clips[0]
+        precondition(!keep.inHistory && keep.boardIDs == [a.id,b.id] && keep.expiration(limits) == nil)
+        try Writer.copy([keep],root:location,to:output)
+        precondition(output.data(forType:.png) == image)
+        try reopened.remove(keys,from:.board(a.id),now:later)
+        precondition(reopened.state.clips.first?.boardIDs == [b.id])
+        let again = try reopened.insert(item,now:later)
+        precondition(again.id == savedImage.id && again.inHistory && again.boardIDs == [b.id])
+        try reopened.remove(keys,from:.history,now:later)
+        precondition(!reopened.state.clips[0].inHistory)
+        var renamed = b
+        renamed.name = "常驻"
+        renamed.color = 4
+        try reopened.saveBoard(renamed,now:later)
+        precondition(reopened.state.boards.last == renamed)
+        let oversized = Sample(entries:[.values([("public.data",Data(count:1024*1024))],"")],source:"",bundle:"")
+        do { try reopened.insert(oversized,now:later); fatalError("不能挤掉标签内的内容") }
+        catch ClipError.full {}
+        precondition(fm.fileExists(atPath:keep.folder(location).path))
+        try reopened.deleteBoard(b.id,now:later)
+        precondition(reopened.state.clips.isEmpty && !fm.fileExists(atPath:keep.folder(location).path))
+        precondition(reopened.state.boards == [a])
         var fresh = Settings()
         precondition(!fresh.introduced && !fresh.listening)
         fresh.completeIntroduction(record:false,direct:true)

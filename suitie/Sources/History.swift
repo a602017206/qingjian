@@ -22,7 +22,22 @@ struct Settings: Codable, Equatable {
     var minutes = 7 * 1440
     var capacityMB = 4096
     var excluded = ""
+    // 独立于手输规则。旧版数据没有此键，解码时保持兼容。
+    private var excludedBundleIDs: [String]?
+    var selectedExcludedApps: Set<String> {
+        Set((excludedBundleIDs ?? []).map { $0.lowercased() })
+    }
+    mutating func setSelectedExcludedApps(_ bundleIDs: [String]) {
+        let normalized = Set(bundleIDs.map { $0.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() }).filter { !$0.isEmpty }
+        excludedBundleIDs = normalized.isEmpty ? nil : normalized.sorted()
+    }
     var direct = true
+    // 旧版没有此字段，继续显示原来的菜单栏入口。
+    private var menuBarIcon: Bool?
+    var showsMenuBarIcon: Bool {
+        get { menuBarIcon ?? true }
+        set { menuBarIcon = newValue }
+    }
     static let shortcuts = ["⇧⌘V","⌥⌘V","⌃⌥V","⇧⌥⌘V"]
     var shortcut = 0
     var traditional = false
@@ -34,6 +49,9 @@ struct Settings: Codable, Equatable {
         self.direct = direct
     }
     func blocks(_ name: String, _ bundle: String) -> Bool {
+        if !bundle.isEmpty, excludedBundleIDs?.contains(where:{ $0.caseInsensitiveCompare(bundle) == .orderedSame }) == true {
+            return true
+        }
         let denied = ["1password","onepassword","bitwarden","keepass","dashlane","lastpass","com.apple.passwords","com.apple.keychainaccess"] +
             excluded.components(separatedBy: CharacterSet(charactersIn: ",，\n")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let source = name + " " + bundle
@@ -54,7 +72,32 @@ struct Part: Codable {
     var preview: String?
     var kind: Kind = .other
 }
+struct Board: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var name: String
+    var color: Int
+    var valid: Bool { !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && name.count <= 40 && (0..<8).contains(color) }
+}
+enum ShelfTab: Hashable {
+    case history, pinned, board(UUID)
+    func contains(_ clip:Clip) -> Bool {
+        switch self {
+        case .history: return clip.inHistory
+        case .pinned: return clip.pinned
+        case .board(let id): return clip.boardIDs.contains(id)
+        }
+    }
+}
 struct Clip: Identifiable, Codable {
+    private(set) var memberships: [UUID]?
+    var boardIDs: [UUID] {
+        get { memberships ?? [] }
+        set { memberships = newValue.isEmpty ? nil : newValue }
+    }
+    var historyHidden: Bool?
+    var inHistory: Bool { historyHidden != true }
+    var protected: Bool { pinned || !boardIDs.isEmpty }
+
     let id: UUID
     var date: Date
     var pinned = false
@@ -71,7 +114,10 @@ struct Clip: Identifiable, Codable {
     var kind: Kind { parts.count == 1 ? parts[0].kind : .file }
     var directoryOnly: Bool { parts.contains { $0.reference != nil } }
     func expiration(_ settings: Settings) -> Date? {
-        if pinned { return nil }
+        protected ? nil : historyExpiration(settings)
+    }
+    func historyExpiration(_ settings:Settings) -> Date? {
+        guard inHistory else { return nil }
         if let expires { return expires }
         return settings.minutes > 0 ? date.addingTimeInterval(Double(settings.minutes) * 60) : nil
     }
@@ -83,6 +129,11 @@ struct Clip: Identifiable, Codable {
 }
 struct State: Codable {
     var version = 1
+    fileprivate var savedBoards: [Board]?
+    var boards: [Board] {
+        get { savedBoards ?? [] }
+        set { savedBoards = newValue; version = 2 }
+    }
     var settings = Settings()
     var clips: [Clip] = []
     var total: Int64 { clips.reduce(0) { $0 + $1.bytes } }
@@ -224,11 +275,13 @@ final class History {
         if fm.fileExists(atPath:index.path) {
             let data = try Data(contentsOf:index)
             state = try JSONDecoder().decode(State.self, from:data)
-            guard state.version == 1, Settings.shortcuts.indices.contains(state.settings.shortcut), state.settings.minutes >= 0, state.settings.minutes <= 5256000,
+            let boardIDs = Set(state.boards.map(\.id))
+            guard (state.version == 1 || state.version == 2 && state.savedBoards != nil),
+                  boardIDs.count == state.boards.count, state.boards.allSatisfy(\.valid), Settings.shortcuts.indices.contains(state.settings.shortcut), state.settings.minutes >= 0, state.settings.minutes <= 5256000,
                   (1...102400).contains(state.settings.capacityMB),
                   Set(state.clips.map(\.id)).count == state.clips.count else { throw ClipError.storage }
             for clip in state.clips {
-                guard !clip.parts.isEmpty, clip.bytes >= 0, clip.bytes <= 102400*1024*1024 else { throw ClipError.storage }
+                guard Set(clip.boardIDs).isSubset(of:boardIDs), !clip.parts.isEmpty, clip.bytes >= 0, clip.bytes <= 102400*1024*1024 else { throw ClipError.storage }
                 for p in clip.parts {
                     for relative in [p.file,p.preview].compactMap({$0}) + p.representations.map(\.file) {
                         guard !relative.isEmpty, !relative.hasPrefix("/"), !relative.split(separator:"/").contains("..") else { throw ClipError.storage }
@@ -247,11 +300,18 @@ final class History {
     }
     private func commit(_ proposed: State, now: Date, keeping: UUID? = nil) throws {
         var next = proposed
-        next.clips.removeAll { ($0.expiration(next.settings) ?? .distantFuture) <= now }
+        for i in next.clips.indices {
+            if let end = next.clips[i].historyExpiration(next.settings), end <= now {
+                next.clips[i].historyHidden = true
+            }
+        }
+        // 只有最后一个入口也被移除时，才释放附件。
+        next.clips.removeAll { !$0.inHistory && !$0.protected }
+        if next.version == 1 && next.clips.contains(where:{ !$0.inHistory }) { next.boards = [] }
         let cap = Int64(next.settings.capacityMB)*1024*1024
         var bytes = next.total
         while bytes > cap || next.clips.count > 2000 {
-            guard let index = next.clips.lastIndex(where: {!$0.pinned && $0.id != keeping}) else { throw ClipError.full }
+            guard let index = next.clips.lastIndex(where: {!$0.protected && $0.id != keeping}) else { throw ClipError.full }
             bytes -= next.clips.remove(at:index).bytes
         }
         let data = try JSONEncoder().encode(next)
@@ -271,7 +331,7 @@ final class History {
     }
     func expire(now: Date = Date()) throws {
         let settings = state.settings
-        if state.clips.contains(where:{ ($0.expiration(settings) ?? .distantFuture) <= now }) {
+        if state.clips.contains(where:{ ($0.historyExpiration(settings) ?? .distantFuture) <= now }) {
             try commit(state,now:now)
         }
     }
@@ -301,15 +361,53 @@ final class History {
     func setDeadline(_ ids: Set<UUID>, minutes: Int, now: Date = Date()) throws {
         var next = state
         for i in next.clips.indices where ids.contains(next.clips[i].id) {
-            next.clips[i].pinned = false
-            next.clips[i].group = nil
             next.clips[i].expires = minutes > 0 ? now.addingTimeInterval(Double(minutes)*60) : nil
         }
         try commit(next,now:now)
     }
-    func remove(_ ids: Set<UUID>, now: Date = Date()) throws {
+    func saveBoard(_ board:Board, adding ids:Set<UUID> = [], now:Date = Date()) throws {
+        guard board.valid else { throw ClipError.unsupported }
         var next = state
-        next.clips.removeAll { ids.contains($0.id) }
+        if let index = next.boards.firstIndex(where:{$0.id == board.id}) {
+            next.boards[index] = board
+        } else { next.boards.append(board) }
+        try attach(ids,to:board.id,in:&next,now:now)
+        try commit(next,now:now)
+    }
+    private func attach(_ ids:Set<UUID>,to board:UUID,in next:inout State,now:Date) throws {
+        guard next.boards.contains(where:{$0.id == board}),
+              ids.isSubset(of:Set(next.clips.map(\.id))) else { throw ClipError.missing }
+        for i in next.clips.indices where ids.contains(next.clips[i].id) {
+            guard (next.clips[i].expiration(next.settings) ?? .distantFuture) > now else { throw ClipError.missing }
+            if !next.clips[i].boardIDs.contains(board) { next.clips[i].boardIDs.append(board) }
+        }
+    }
+    func add(_ ids:Set<UUID>,to board:UUID,now:Date = Date()) throws {
+        var next = state
+        try attach(ids,to:board,in:&next,now:now)
+        try commit(next,now:now)
+    }
+    func deleteBoard(_ id:UUID,now:Date = Date()) throws {
+        var next = state
+        next.boards.removeAll { $0.id == id }
+        for i in next.clips.indices { next.clips[i].boardIDs.removeAll { $0 == id } }
+        try commit(next,now:now)
+    }
+    func rename(_ id:UUID,to name:String,now:Date = Date()) throws {
+        var next = state
+        guard let i = next.clips.firstIndex(where:{$0.id == id}), name.count <= 80 else { throw ClipError.missing }
+        next.clips[i].alias = name.isEmpty ? nil : name
+        try commit(next,now:now)
+    }
+    func remove(_ ids: Set<UUID>, from tab:ShelfTab = .history, now: Date = Date()) throws {
+        var next = state
+        for i in next.clips.indices where ids.contains(next.clips[i].id) {
+            switch tab {
+            case .history: next.clips[i].historyHidden = true
+            case .pinned: next.clips[i].pinned = false; next.clips[i].group = nil
+            case .board(let id): next.clips[i].boardIDs.removeAll { $0 == id }
+            }
+        }
         try commit(next,now:now)
     }
     @discardableResult
@@ -388,6 +486,7 @@ final class History {
         let digest = allRaw ? Data(hash.finalize()).base64EncodedString() : nil
         if let digest, let index = next.clips.firstIndex(where:{ $0.digest == digest }) {
             var existing = next.clips.remove(at:index)
+            existing.historyHidden = nil
             existing.date = now
             existing.source = sample.source
             existing.bundle = sample.bundle

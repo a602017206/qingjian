@@ -1,14 +1,22 @@
 import AppKit
 import Combine
 
-enum Page { case history, settings, preview, organize, compose }
+enum Page { case history, settings, preview, organize, compose, board, rename }
 
 final class Model: ObservableObject {
     @Published private(set) var state: State
     @Published var page: Page = .history
     @Published var query = ""
     @Published var filter: Kind?
-    @Published var pinnedOnly = false
+    @Published var tab = ShelfTab.history
+    var pinnedOnly: Bool { tab == .pinned }
+    @Published var boardDraft = Board(name:"",color:0)
+    @Published var deletingBoard: Board?
+    var tabs: [ShelfTab] { [.history,.pinned] + state.boards.map { .board($0.id) } }
+    var currentBoard: Board? {
+        if case let .board(id) = tab { return state.boards.first { $0.id == id } }
+        return nil
+    }
     @Published var group: String?
     private(set) var actionClips = [Clip]()
     var groups: [String] { Array(Set(state.clips.compactMap(\.group))).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
@@ -36,7 +44,7 @@ final class Model: ObservableObject {
     var visible: [Clip] {
         let needle = query.trimmingCharacters(in:.whitespacesAndNewlines)
         return state.clips.filter { clip in
-            (!pinnedOnly || (clip.pinned && (group == nil || clip.group == group))) &&
+            tab.contains(clip) && (!pinnedOnly || group == nil || clip.group == group) &&
             (filter == nil || clip.kind == filter || (filter == .file && clip.parts.contains { $0.file != nil || $0.reference != nil })) &&
             (needle.isEmpty || [clip.title,clip.alias ?? "",clip.group ?? "",clip.text,clip.source,clip.bundle,t(clip.kind.rawValue)].contains {
                 $0.localizedCaseInsensitiveContains(needle)
@@ -85,9 +93,10 @@ final class Model: ObservableObject {
                 let old = settings
                 let preview = page == .preview ? selected.first?.id : nil
                 state = updated
+                if !tabs.contains(tab) { resetFilters() }
                 if let group, !groups.contains(group) { self.group = nil }
-                if (page == .compose || page == .organize) && !valid(actionClips) { back(); notify("missing") }
-                if let preview, !updated.clips.contains(where:{$0.id == preview}) { page = .history }
+                if (page == .compose || page == .organize || page == .rename) && !valid(actionClips) { back(); notify("missing") }
+                if let preview, !visible.contains(where:{$0.id == preview}) { page = .history }
                 let ids = Set(updated.clips.map(\.id))
                 selection.removeAll { !ids.contains($0) }
                 if old != settings {
@@ -135,7 +144,7 @@ final class Model: ObservableObject {
     func sweep() {
         guard !sweeping else { return }
         let now = Date()
-        guard state.clips.contains(where:{ ($0.expiration(settings) ?? .distantFuture) <= now }) else { return }
+        guard state.clips.contains(where:{ ($0.historyExpiration(settings) ?? .distantFuture) <= now }) else { return }
         sweeping = true
         perform({ try $0.expire() }) { [weak self] _ in self?.sweeping = false }
     }
@@ -166,12 +175,22 @@ final class Model: ObservableObject {
             else if #available(macOS 15.4,*),monitor.board.accessBehavior == .alwaysDeny { notify("denied",lasting:true) }
         }
     }
-    func resetFilters() { group = nil; query = ""; pinnedOnly = false; filter = nil; selection = [] }
-    func pick(_ id: UUID, extend: Bool = false) {
-        if extend {
+    func resetFilters() { group = nil; query = ""; tab = .history; filter = nil; selection = [] }
+    func pick(_ id: UUID, extend: Bool = false, range: Bool = false) {
+        if range {
+            let all = visible.map(\.id)
+            guard let end = all.firstIndex(of:id) else { return }
+            let start = selection.first.flatMap { all.firstIndex(of:$0) } ?? 0
+            selection = stride(from:start,through:end,by:end < start ? -1 : 1).map { all[$0] }
+        } else if extend {
             if selection.isEmpty, let first = visible.first?.id { selection = [first] }
             if selection.contains(id) { selection.removeAll { $0 == id } } else { selection.append(id) }
         } else { selection = [id] }
+    }
+    func doubleClick(_ clip:Clip) {
+        guard page == .history,deleteIDs == nil,visible.contains(where:{ $0.id == clip.id }) else { return }
+        pick(clip.id)
+        use([clip])
     }
     func move(_ delta:Int) {
         let all = visible
@@ -188,7 +207,123 @@ final class Model: ObservableObject {
         let ids = Set(clips.map(\.id))
         perform { try $0.setDeadline(ids,minutes:minutes) }
     }
-    func remove(_ ids:Set<UUID>) { perform { try $0.remove(ids) } }
+    func switchTab(_ next:ShelfTab) {
+        group = nil
+        selection = []
+        tab = next
+    }
+    func cycle(_ step:Int) {
+        let all = tabs
+        let i = all.firstIndex(of:tab) ?? 0
+        switchTab(all[(i + step + all.count) % all.count])
+    }
+    // 面板内按实际可见区域命中，避免滚出视口的标签遮住加号。
+    var boardFrames:[BoardZone:CGRect] = [:]
+    @Published var hoveredZone:BoardZone?
+    var hoveredBoard:ShelfTab? {
+        if case .saved(let id) = hoveredZone { return .board(id) }
+        return nil
+    }
+    func boardZone(at point:CGPoint) -> BoardZone? {
+        if boardFrames[.create]?.contains(point) == true { return .create }
+        guard boardFrames[.strip]?.contains(point) == true else { return nil }
+        for board in state.boards where boardFrames[.saved(board.id)]?.contains(point) == true {
+            return .saved(board.id)
+        }
+        return nil
+    }
+    func finishDrag(_ clip:Clip,at point:CGPoint) {
+        hoveredZone = nil
+        guard page == .history,let zone = boardZone(at:point) else { return }
+        let items = selected
+        let clips = items.contains { $0.id == clip.id } ? items : [clip]
+        guard valid(clips) else { notify("missing"); return }
+        switch zone {
+        case .create: editBoard(adding:clips)
+        case .saved(let id):
+            if let board = state.boards.first(where:{ $0.id == id }) { add(Set(clips.map(\.id)),to:board) }
+        case .strip: break
+        }
+    }
+
+    // 系统拖放只携带一次性随机标记，实际卡片标识始终留在本进程。
+    private var cardDrag:(token:Data,ids:Set<UUID>)?
+    func beginCardDrag(_ clip:Clip) -> NSItemProvider {
+        let current = Set(selected.map(\.id))
+        let ids:Set<UUID> = current.contains(clip.id) ? current : [clip.id]
+        let token = Data(UUID().uuidString.utf8)
+        cardDrag = (token,ids)
+        let provider = clip.canDragFile && ids.count == 1 ? clip.dragItem(root) : NSItemProvider()
+        provider.registerDataRepresentation(forTypeIdentifier:Board.dragType,visibility:.all) { done in
+            done(token,nil)
+            return nil
+        }
+        return provider
+    }
+    func cancelCardDrag() { cardDrag = nil; hoveredZone = nil }
+    func dropCards(_ items:[NSItemProvider],to board:Board?) -> Bool {
+        guard let drag = cardDrag, let item = items.first(where:{ $0.hasItemConformingToTypeIdentifier(Board.dragType) }) else { return false }
+        item.loadDataRepresentation(forTypeIdentifier:Board.dragType) { [weak self] data,_ in
+            DispatchQueue.main.async {
+                guard let self,self.cardDrag?.token == drag.token,self.page == .history else { return }
+                self.cancelCardDrag()
+                guard data == drag.token else { self.notify("dropFailed"); return }
+                let clips = self.state.clips.filter { drag.ids.contains($0.id) }
+                guard clips.count == drag.ids.count,self.valid(clips) else { self.notify("missing"); return }
+                if let board { self.add(drag.ids,to:board) }
+                else { self.editBoard(adding:clips) }
+            }
+        }
+        return true
+    }
+    func editBoard(_ board:Board? = nil,adding clips:[Clip] = []) {
+        boardDraft = board ?? Board(name:"",color:state.boards.count % 8)
+        actionClips = clips
+        message = ""
+        page = .board
+    }
+    func saveBoard() {
+        var board = boardDraft
+        board.name = board.name.trimmingCharacters(in:.whitespacesAndNewlines)
+        if board.name.isEmpty { board.name = t("untitled") }
+        let ids = Set(actionClips.map(\.id))
+        perform({ try $0.saveBoard(board,adding:ids) }) { [weak self] ok in
+            guard let self,ok,page == .board else { return }
+            back()
+            resetFilters()
+            switchTab(.board(board.id))
+        }
+    }
+    func add(_ ids:Set<UUID>,to board:Board) {
+        guard !ids.isEmpty else { return }
+        perform({ try $0.add(ids,to:board.id) }) { [weak self] ok in
+            if ok { self?.notify("addedToBoard") }
+        }
+    }
+    func deleteBoard(_ id:UUID) { perform { try $0.deleteBoard(id) } }
+    func rename(_ name:String) {
+        guard let id = actionClips.first?.id else { return }
+        perform({ try $0.rename(id,to:name.trimmingCharacters(in:.whitespacesAndNewlines)) }) { [weak self] ok in
+            if ok && self?.page == .rename { self?.back() }
+        }
+    }
+    func remove(_ ids:Set<UUID>,from scope:ShelfTab? = nil) {
+        guard !ids.isEmpty else { return }
+        let origin = scope ?? tab
+        let list = visible
+        let index = list.firstIndex { ids.contains($0.id) } ?? 0
+        let oldSelection = selection
+        let removedSelection = selected.contains { ids.contains($0.id) }
+        perform({ try $0.remove(ids,from:origin) }) { [weak self] ok in
+            guard let self,ok,tab == origin else { return }
+            if page == .preview { back() }
+            let remaining = visible
+            if removedSelection && (selection.isEmpty || selection == oldSelection) {
+                selection = remaining.isEmpty ? [] : [remaining[min(index,remaining.count-1)].id]
+            }
+            notify(origin == .history ? "historyRemoved" : "boardRemoved")
+        }
+    }
     func use(_ clips:[Clip]? = nil, plain:Bool = false, direct:Bool = true) {
         let clips = clips ?? selected
         guard !clips.isEmpty else { return }
@@ -220,7 +355,7 @@ final class Model: ObservableObject {
         perform({ try $0.organize(ids,alias:alias,group:name) }) { [weak self] ok in
             guard let self,ok,page == .organize else { return }
             resetFilters()
-            pinnedOnly = true
+            tab = .pinned
             self.group = name.isEmpty ? nil : name
             back()
         }

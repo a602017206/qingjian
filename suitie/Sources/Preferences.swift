@@ -9,6 +9,7 @@ struct Preferences: View {
     @SwiftUI.State private var minutes: String
     @SwiftUI.State private var capacity: String
     @SwiftUI.State private var confirm = false
+    @SwiftUI.State private var choosingApps = false
     @SwiftUI.State private var loginEnabled: Bool
     @SwiftUI.State private var needsApproval: Bool
     @SwiftUI.State private var trusted = AXIsProcessTrusted()
@@ -69,6 +70,8 @@ struct Preferences: View {
                     Toggle(t("start"),isOn:$draft.recording)
                     Toggle(t("login"),isOn:$loginEnabled)
                     if needsApproval { Button(t("loginApproval")) { SMAppService.openSystemSettingsLoginItems() } }
+                    Toggle(t("menuBarIcon"),isOn:$draft.showsMenuBarIcon)
+                    Text(t("dockHint")).font(.caption).foregroundStyle(.secondary)
                     Picker(t("shortcut"),selection:$draft.shortcut) {
                         ForEach(Settings.shortcuts.indices,id:\.self) { i in Text(Settings.shortcuts[i]).tag(i) }
                     }
@@ -102,12 +105,23 @@ struct Preferences: View {
                         Text("MB")
                     }
                     Text(t("limitHint")).font(.caption).foregroundStyle(.secondary)
-                    TextField(t("excluded"),text:$draft.excluded,prompt:Text(t("excludedHint")))
+                }
+                Section(t("excluded")) {
+                    HStack {
+                        Button(t("chooseExcludedApps")) { choosingApps = true }
+                        Text("\(t("selected")) \(draft.selectedExcludedApps.count) \(t("items"))")
+                            .foregroundStyle(.secondary)
+                    }
+                    TextField(t("manualExcludedApps"),text:$draft.excluded,prompt:Text(t("excludedHint")))
                     Text(t("privacy")).font(.caption).foregroundStyle(.secondary)
                 }
             }.formStyle(.grouped)
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in trusted = AXIsProcessTrusted() }
             if !model.message.isEmpty { Text(model.message).foregroundStyle(.secondary).padding(.bottom,8) }
+        }.sheet(isPresented:$choosingApps) {
+            ExcludedAppsPicker(selection:draft.selectedExcludedApps,traditional:draft.traditional) {
+                draft.setSelectedExcludedApps(Array($0))
+            }
         }.alert(t("cleanup"),isPresented:$confirm) {
             Button(t("save"),role:.destructive,action:apply)
             Button(t("cancel"),role:.cancel) {}

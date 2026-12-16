@@ -9,7 +9,7 @@ const rows = [
   ['nav.suitie', '随贴', '隨貼', 'Suitie'],
   ['suitie.label', '独立剪贴板 · macOS 13 及以上', '獨立剪貼簿 · macOS 13 以上', 'Standalone clipboard · macOS 13 or later'],
   ['suitie.title', '随贴，找回复制过的内容。', '隨貼，找回複製過的內容。', 'Suitie remembers what you copied.'],
-  ['suitie.body', '随贴可以独立运行。在目标应用按 ⇧⌘V，选中文字、图片或视频文件，按回车直接粘贴。目标应用需要支持相应格式。', '隨貼可獨立執行。在目標 App 按 ⇧⌘V，選取文字、圖片或影片檔案，按 Return 直接貼上。目標 App 需要支援對應格式。', 'Use Suitie on its own. Press ⇧⌘V in the destination app, pick text, an image or a video file, then press Return to paste. The app must support the format.'],
+  ['suitie.body', '随贴可以独立运行。授权后，在目标应用按 ⇧⌘V，双击卡片或按回车，就能粘贴文字、图片或视频文件。目标应用需支持相应格式。', '隨貼可獨立執行。授權後，在目標 App 按 ⇧⌘V，按兩下卡片或按 Return，就能貼上文字、圖片或影片檔案。目標 App 需支援對應格式。', 'Suitie runs on its own. Once you grant access, press ⇧⌘V in the destination app, then double-click a card or press Return to paste text, images or video files. The app must support the format.'],
   ['suitie.keys', '打开随贴的默认快捷键', '開啟隨貼的預設快速鍵', 'Default shortcut to open Suitie'],
   ['suitie.alt', '随贴的 Mac 历史面板，依次显示文字、视频、图片、文件和链接卡片', '隨貼的 Mac 歷史面板，依序顯示文字、影片、圖片、檔案與連結卡片', 'Suitie on Mac with text, video, image, file and link cards in the history panel'],
   ['suitie.organize', '常用内容，随手取用', '常用內容，隨手取用', 'Keep favorites close'],
