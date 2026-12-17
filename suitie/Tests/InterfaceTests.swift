@@ -328,5 +328,30 @@ struct InterfaceTests {
               let index = settingsMenu.items.firstIndex(where:{ $0.keyEquivalent == "," }) else { throw ClipError.unavailable }
         settingsMenu.performActionForItem(at:index)
         checkSettings()
+        // 用独立剪贴板验证面板可搜索图片，并通过原快捷键打开文字编辑器。
+        model.back()
+        model.resetFilters()
+        var imageOptions = model.settings
+        imageOptions.indexesImageText = true
+        model.configure(imageOptions)
+        try await settle()
+        let ocrImage = NSPasteboardItem()
+        ocrImage.setData(sample.tiffRepresentation!,forType:.tiff)
+        board.clearContents()
+        precondition(board.writeObjects([ocrImage]))
+        model.collect(source:"测试截图",bundle:"test.suitie.interface")
+        try await collected(6)
+        model.query = "meeting notes"
+        for _ in 0..<80 where model.visible.isEmpty { try await wait(75) }
+        precondition(model.visible.count == 1 && model.visible[0].kind == .image)
+        try snapshot("image-search")
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(nil)
+        let edit = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:.command,timestamp:0,
+            windowNumber:panel.windowNumber,context:nil,characters:"e",charactersIgnoringModifiers:"e",
+            isARepeat:false,keyCode:UInt16(kVK_ANSI_E))!
+        precondition(delegate.handle(edit) && model.page == .compose)
+        try await wait(420)
+        try snapshot("image-text")
     }
 }

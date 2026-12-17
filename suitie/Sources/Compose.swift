@@ -1,5 +1,6 @@
 import SwiftUI
 import Vision
+import ImageIO
 
 extension Array where Element == Clip {
     var canCompose: Bool {
@@ -8,12 +9,20 @@ extension Array where Element == Clip {
 }
 
 enum Extract {
-    // 只处理用户选中的本机图片，不给历史自动创建搜索索引。
     static func recognize(_ url:URL) throws -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["zh-Hans","zh-Hant","en-US"]
-        try VNImageRequestHandler(url:url,options:[:]).perform([request])
+        let supported = Set(try request.supportedRecognitionLanguages())
+        let languages = ["zh-Hans","zh-Hant","en-US"].filter { supported.contains($0) }
+        if !languages.isEmpty { request.recognitionLanguages = languages }
+        // 保留图片方向，限制超大图片识别时的解码开销。不改动历史中的原图。
+        guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source,0,[
+                kCGImageSourceCreateThumbnailFromImageAlways:true,
+                kCGImageSourceCreateThumbnailWithTransform:true,
+                kCGImageSourceThumbnailMaxPixelSize:6000
+              ] as CFDictionary) else { throw ClipError.unsupported }
+        try VNImageRequestHandler(cgImage:image,options:[:]).perform([request])
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator:"\n")
     }
 }
@@ -56,7 +65,11 @@ struct Compose: View {
             let source = clips
             do {
                 let value = try await Task.detached(priority:.userInitiated) { () throws -> String in
-                    if image,let url = source.first?.previewURL(root) { return try Extract.recognize(url) }
+                    if image,let clip = source.first {
+                        if let cached = clip.ocrText, !cached.isEmpty, cached.count < Clip.ocrIndexLimit { return cached }
+                        guard let url = clip.previewURL(root) else { throw ClipError.missing }
+                        return try Extract.recognize(url)
+                    }
                     return try Writer.text(source,root:root)
                 }.value
                 if Task.isCancelled { return }

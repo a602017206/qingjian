@@ -20,6 +20,8 @@ ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:d
     -c:v libx264 -pix_fmt yuv420p "$tmp/fixture.mp4"
 "${compile[@]}" Sources/Words.swift Sources/History.swift Tests/HistoryTests.swift -o "$tmp/verify"
 "$tmp/verify" "$tmp/fixture.mp4"
+"${compile[@]}" -D SUITIE_TEST Sources/*.swift Tests/OCRTests.swift -o "$tmp/ocr"
+"$tmp/ocr"
 if [[ "${1:-}" != "--no-ui" ]]; then
     "${compile[@]}" -D SUITIE_TEST Sources/*.swift Tests/InterfaceTests.swift -o "$tmp/interface"
     "$tmp/interface" "$tmp/fixture.mp4" "$tmp/previews"

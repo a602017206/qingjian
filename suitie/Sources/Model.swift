@@ -32,6 +32,9 @@ final class Model: ObservableObject {
     let monitor: Monitor
     private let history: History
     private let worker = DispatchQueue(label:"app.suitie.history",qos:.userInitiated)
+    private let ocrWorker = DispatchQueue(label:"app.suitie.image-text",qos:.utility)
+    private var ocrRunning = false
+    private var ocrSkipped = Set<UUID>()
     private var clearMessage: DispatchWorkItem?
     private var recordingLastTick = false
     private var sweeping = false
@@ -46,7 +49,8 @@ final class Model: ObservableObject {
         return state.clips.filter { clip in
             tab.contains(clip) && (!pinnedOnly || group == nil || clip.group == group) &&
             (filter == nil || clip.kind == filter || (filter == .file && clip.parts.contains { $0.file != nil || $0.reference != nil })) &&
-            (needle.isEmpty || [clip.title,clip.alias ?? "",clip.group ?? "",clip.text,clip.source,clip.bundle,t(clip.kind.rawValue)].contains {
+            (needle.isEmpty || (settings.indexesImageText && clip.ocrText?.localizedCaseInsensitiveContains(needle) == true) ||
+             [clip.title,clip.alias ?? "",clip.group ?? "",clip.text,clip.source,clip.bundle,t(clip.kind.rawValue)].contains {
                 $0.localizedCaseInsensitiveContains(needle)
             })
         }
@@ -70,6 +74,7 @@ final class Model: ObservableObject {
         monitor = Monitor(board:board)
         monitor.reset(settings:settings)
         recordingLastTick = settings.listening
+        scheduleOCR()
     }
     func notify(_ key: String,lasting: Bool = false) {
         message = t(key)
@@ -83,7 +88,7 @@ final class Model: ObservableObject {
     func report(_ error: Error) { notify((error as? ClipError ?? .storage).rawValue,lasting:true) }
 
     // 仅工作队列接触可变磁盘状态，发布到窗口的是写入已完成的快照。
-    private func perform(size:Int = 0, _ body: @escaping (History) throws -> Void, finish: ((Bool)->Void)? = nil) {
+    private func perform(size:Int = 0,quiet:Bool = false, _ body: @escaping (History) throws -> Void, finish: ((Bool)->Void)? = nil) {
         pending += 1
         queuedBytes += size
         worker.async { [self] in
@@ -99,7 +104,9 @@ final class Model: ObservableObject {
                 if let preview, !visible.contains(where:{$0.id == preview}) { page = .history }
                 let ids = Set(updated.clips.map(\.id))
                 selection.removeAll { !ids.contains($0) }
+                ocrSkipped.formIntersection(ids)
                 if old != settings {
+                    if old.indexesImageText != settings.indexesImageText { ocrSkipped.removeAll() }
                     monitor.reset(settings:settings)
                     recordingLastTick = settings.listening
                     onSettings?()
@@ -108,7 +115,37 @@ final class Model: ObservableObject {
                 queuedBytes -= size
                 switch result {
                 case .success: finish?(true)
-                case .failure(let error): report(error); finish?(false)
+                case .failure(let error):
+                    if !quiet { report(error) }
+                    finish?(false)
+                }
+                scheduleOCR()
+            }
+        }
+    }
+
+    // 一次只识别一张，低优先级处理，并给新增剪贴记录的磁盘写入让路。
+    private func scheduleOCR() {
+        guard settings.indexesImageText,!ocrRunning,pending == 0 else { return }
+        let now = Date()
+        guard let clip = state.clips.first(where:{
+            $0.ocrText == nil && !ocrSkipped.contains($0.id) && $0.canIndexImageText(settings,now:now)
+        }), let url = clip.previewURL(root) else { return }
+        ocrRunning = true
+        ocrWorker.asyncAfter(deadline:.now()+0.15) { [weak self] in
+            let value = try? Extract.recognize(url)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if let value,settings.indexesImageText {
+                    perform(quiet:true,{ try $0.storeImageText(value,for:clip.id) }) { [weak self] saved in
+                        guard let self else { return }
+                        ocrRunning = false
+                        if !saved { ocrSkipped.insert(clip.id) }
+                    }
+                } else {
+                    ocrRunning = false
+                    if value == nil { ocrSkipped.insert(clip.id) }
+                    scheduleOCR()
                 }
             }
         }

@@ -31,6 +31,12 @@ struct Settings: Codable, Equatable {
         let normalized = Set(bundleIDs.map { $0.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() }).filter { !$0.isEmpty }
         excludedBundleIDs = normalized.isEmpty ? nil : normalized.sorted()
     }
+    // 未明确选择时不自动提取图片上的文字。没有该键的旧索引仍可读取。
+    private var imageTextIndexing: Bool?
+    var indexesImageText: Bool {
+        get { imageTextIndexing == true }
+        set { imageTextIndexing = newValue ? true : nil }
+    }
     var direct = true
     // 旧版没有此字段，继续显示原来的菜单栏入口。
     private var menuBarIcon: Bool?
@@ -111,6 +117,13 @@ struct Clip: Identifiable, Codable {
     var parts: [Part]
     var bytes: Int64
     var digest: String?
+    // nil 表示未处理；空串表示已处理但无文字。与原文和粘贴格式分开。
+    var ocrText: String?
+    static let ocrIndexLimit = 16384
+    func canIndexImageText(_ settings:Settings,now:Date = Date()) -> Bool {
+        settings.indexesImageText && kind == .image && !settings.blocks(source,bundle) &&
+            (expiration(settings) ?? .distantFuture) > now
+    }
     var kind: Kind { parts.count == 1 ? parts[0].kind : .file }
     var directoryOnly: Bool { parts.contains { $0.reference != nil } }
     func expiration(_ settings: Settings) -> Date? {
@@ -327,6 +340,19 @@ final class History {
         guard Settings.shortcuts.indices.contains(settings.shortcut), (0...5256000).contains(settings.minutes), (1...102400).contains(settings.capacityMB) else { throw ClipError.storage }
         var next = state
         next.settings = settings
+        for i in next.clips.indices where next.clips[i].ocrText != nil &&
+            !next.clips[i].canIndexImageText(settings,now:now) {
+            next.clips[i].ocrText = nil
+        }
+        try commit(next,now:now)
+    }
+    func storeImageText(_ text:String,for id:UUID,now:Date = Date()) throws {
+        // 识别时条目可能已被删除，或索引已被关闭。以写入时的设置为准。
+        guard let i = state.clips.firstIndex(where:{ $0.id == id }),
+              state.clips[i].ocrText == nil,
+              state.clips[i].canIndexImageText(state.settings,now:now) else { return }
+        var next = state
+        next.clips[i].ocrText = String(text.prefix(Clip.ocrIndexLimit))
         try commit(next,now:now)
     }
     func expire(now: Date = Date()) throws {

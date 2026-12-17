@@ -106,6 +106,10 @@ struct Preferences: View {
                     }
                     Text(t("limitHint")).font(.caption).foregroundStyle(.secondary)
                 }
+                Section(t("imageText")) {
+                    Toggle(t("indexImageText"),isOn:$draft.indexesImageText)
+                    Text(t("indexImageTextHint")).font(.caption).foregroundStyle(.secondary)
+                }
                 Section(t("excluded")) {
                     HStack {
                         Button(t("chooseExcludedApps")) { choosingApps = true }

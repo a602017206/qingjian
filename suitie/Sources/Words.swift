@@ -3,6 +3,8 @@ import Foundation
 // 界面、菜单、权限说明和错误消息共用字典。
 enum Words {
     private static let simplified = [
+        "imageText":"图片文字识别", "indexImageText":"识别图片文字并加入搜索",
+        "indexImageTextHint":"在本机识别新图片和历史图片，并保存可搜索的文字。关闭后清除索引，仍可手动提取。",
         "searchShort":"搜索","permanent":"永久保留", "clipboardTab":"剪贴板", "newBoard":"新建标签", "untitled":"未命名", "editBoard":"编辑标签",
         "deleteBoard":"删除标签", "deleteBoardHint":"仅保存在此标签的内容也会删除。其他标签和剪贴板里的内容不受影响。",
         "addToBoard":"固定到标签", "addedToBoard":"已固定到标签，将永久保留", "boardRemoved":"已从当前标签移除",
@@ -21,7 +23,7 @@ enum Words {
         "cut":"剪切", "selectAll":"全选", "paste":"粘贴", "copy":"复制", "copied":"已复制，可在任意应用按 ⌘V 粘贴",
         "manualPaste":"已复制，回到目标应用按 ⌘V 粘贴。", "plain":"复制为纯文本", "send":"粘贴到",
         "use":"复制到系统剪贴板", "manual":"收集当前剪贴板", "all":"全部", "pinned":"置顶", "pin":"置顶",
-        "unpin":"取消置顶", "search":"搜索内容、文件名或来源应用", "allTypes":"全部类型", "unknown":"未知应用",
+        "unpin":"取消置顶", "search":"搜索内容、图片文字、文件名或来源应用", "allTypes":"全部类型", "unknown":"未知应用",
         "text":"文本", "link":"链接", "image":"图片", "video":"视频", "audio":"音频", "pdf":"PDF",
         "file":"文件", "other":"其他", "items":"项", "bytes":"字节", "files":"个文件", "selected":"已选", "view":"预览",
         "start":"开启全局记录", "stop":"停止自动记录", "pause":"暂停 15 分钟", "resume":"继续记录",
